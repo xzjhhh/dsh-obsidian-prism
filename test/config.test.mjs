@@ -1,0 +1,507 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  DEFAULT_CONFIG,
+  PALETTES,
+  ACCENTS,
+  PRESETS,
+  detectHostDark,
+  createConfigStore,
+} from '../src/core/config.js';
+import { buildThemeCss, mountThemeStyles } from '../src/theme/palettes.js';
+
+function createMemoryStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    setItem(key, value) {
+      map.set(key, String(value));
+    },
+    removeItem(key) {
+      map.delete(key);
+    },
+    _dump() {
+      return Object.fromEntries(map.entries());
+    },
+  };
+}
+
+function createFakeElement(tagName = 'div') {
+  const attrs = new Map();
+  const classes = new Set();
+  const children = [];
+  const el = {
+    tagName: tagName.toUpperCase(),
+    id: '',
+    textContent: '',
+    parentNode: null,
+    children,
+    classList: {
+      add(...names) {
+        names.forEach((n) => classes.add(n));
+      },
+      remove(...names) {
+        names.forEach((n) => classes.delete(n));
+      },
+      contains(name) {
+        return classes.has(name);
+      },
+    },
+    get className() {
+      return [...classes].join(' ');
+    },
+    set className(val) {
+      classes.clear();
+      String(val || '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .forEach((n) => classes.add(n));
+    },
+    getAttribute(name) {
+      return attrs.has(name) ? attrs.get(name) : null;
+    },
+    setAttribute(name, value) {
+      attrs.set(name, String(value));
+    },
+    removeAttribute(name) {
+      attrs.delete(name);
+    },
+    hasAttribute(name) {
+      return attrs.has(name);
+    },
+    appendChild(child) {
+      child.parentNode = el;
+      children.push(child);
+      return child;
+    },
+    removeChild(child) {
+      const idx = children.indexOf(child);
+      if (idx >= 0) {
+        children.splice(idx, 1);
+        child.parentNode = null;
+      }
+      return child;
+    },
+    remove() {
+      if (el.parentNode) {
+        el.parentNode.removeChild(el);
+      }
+    },
+  };
+  return el;
+}
+
+function createFakeDom({
+  htmlClass = '',
+  bodyClass = '',
+  htmlTheme = null,
+  bodyTheme = null,
+  bodyBg = 'rgba(0, 0, 0, 0)',
+  htmlBg = 'rgba(0, 0, 0, 0)',
+  prefersDark = false,
+} = {}) {
+  const documentElement = createFakeElement('html');
+  documentElement.className = htmlClass;
+  if (htmlTheme !== null) {
+    documentElement.setAttribute('data-theme', htmlTheme);
+  }
+  const head = createFakeElement('head');
+  const body = createFakeElement('body');
+  body.className = bodyClass;
+  if (bodyTheme !== null) {
+    body.setAttribute('data-theme', bodyTheme);
+  }
+  documentElement.appendChild(head);
+  documentElement.appendChild(body);
+
+  const doc = {
+    documentElement,
+    head,
+    body,
+    createElement(tag) {
+      return createFakeElement(tag);
+    },
+    getElementById(id) {
+      const stack = [documentElement];
+      while (stack.length) {
+        const node = stack.shift();
+        if (node.id === id) return node;
+        if (node.children) stack.push(...node.children);
+      }
+      return null;
+    },
+  };
+
+  const win = {
+    getComputedStyle(node) {
+      if (node === body) return { backgroundColor: bodyBg };
+      if (node === documentElement) return { backgroundColor: htmlBg };
+      return { backgroundColor: 'rgba(0, 0, 0, 0)' };
+    },
+    matchMedia(query) {
+      return {
+        matches: query.includes('dark') ? Boolean(prefersDark) : !prefersDark,
+      };
+    },
+  };
+
+  return { doc, win };
+}
+
+test('DEFAULT_CONFIG matches specification and store returns defensive clones', () => {
+  assert.deepEqual(DEFAULT_CONFIG, {
+    themeMode: 'auto',
+    darkPalette: 'obsidian',
+    lightPalette: 'crystal',
+    accent: 'default',
+    ambientIntensity: 0.85,
+    preset: 'full',
+    modules: {
+      rippleMatrix: true,
+      prismRim: true,
+      horizonAurora: true,
+      contextVial: true,
+      crystalSlider: true,
+      themeStyles: true,
+      whaleCompanions: true,
+      homeStage: true,
+    },
+    vialPosition: { x: null, y: null },
+  });
+
+  const store = createConfigStore({ storage: null });
+  const snap = store.get();
+  assert.deepEqual(snap, DEFAULT_CONFIG);
+
+  // Mutating returned snapshot must not affect store state
+  snap.modules.rippleMatrix = false;
+  snap.vialPosition.x = 999;
+  assert.equal(store.get().modules.rippleMatrix, true);
+  assert.equal(store.get().vialPosition.x, null);
+});
+
+test('set(), setModule(), subscribe(), and reset() behave accurately', () => {
+  const storage = createMemoryStorage();
+  const store = createConfigStore({ storage });
+
+  const events = [];
+  const unsubscribe = store.subscribe((cfg) => events.push(cfg));
+
+  store.set({
+    themeMode: 'dark',
+    darkPalette: 'warm',
+    accent: 'amber',
+    vialPosition: { x: 42 },
+  });
+
+  assert.equal(store.get().themeMode, 'dark');
+  assert.equal(store.get().darkPalette, 'warm');
+  assert.equal(store.get().accent, 'amber');
+  assert.deepEqual(store.get().vialPosition, { x: 42, y: null });
+  assert.equal(events.length, 1);
+
+  store.setModule('rippleMatrix', false);
+  assert.equal(store.get().modules.rippleMatrix, false);
+  assert.equal(store.get().modules.prismRim, true);
+  assert.equal(events.length, 2);
+
+  store.setModule('whaleCompanions', false);
+  store.setModule('homeStage', false);
+  assert.equal(store.get().modules.whaleCompanions, false);
+  assert.equal(store.get().modules.homeStage, false);
+  assert.equal(events.length, 4);
+
+  // Unknown module key is ignored
+  store.setModule('nonExistentModule', false);
+  assert.equal('nonExistentModule' in store.get().modules, false);
+
+  unsubscribe();
+  store.reset();
+  assert.deepEqual(store.get(), DEFAULT_CONFIG);
+  assert.equal(events.length, 4);
+});
+
+test('applyPreset() configures full, focus, and silent presets properly', () => {
+  const store = createConfigStore({ storage: null });
+
+  store.applyPreset('focus');
+  assert.equal(store.get().preset, 'focus');
+  assert.equal(store.get().ambientIntensity, 0.55);
+  assert.deepEqual(store.get().modules, {
+    rippleMatrix: false,
+    prismRim: true,
+    horizonAurora: true,
+    contextVial: true,
+    crystalSlider: true,
+    themeStyles: true,
+    whaleCompanions: true,
+    homeStage: true,
+  });
+
+  store.applyPreset('silent');
+  assert.equal(store.get().preset, 'silent');
+  assert.equal(store.get().ambientIntensity, 0);
+  assert.deepEqual(store.get().modules, {
+    rippleMatrix: false,
+    prismRim: false,
+    horizonAurora: false,
+    contextVial: false,
+    crystalSlider: false,
+    themeStyles: true,
+    whaleCompanions: false,
+    homeStage: true,
+  });
+
+  store.applyPreset('full');
+  assert.equal(store.get().preset, 'full');
+  assert.equal(store.get().ambientIntensity, 0.85);
+  assert.deepEqual(store.get().modules, PRESETS.full.modules);
+
+  // Invalid preset name does not corrupt state
+  store.applyPreset('turbo-invalid');
+  assert.equal(store.get().preset, 'full');
+});
+
+test('invalid enum values are rejected and ambientIntensity is clamped to [0, 1]', () => {
+  const store = createConfigStore({ storage: null });
+
+  store.set({
+    themeMode: 'neon',
+    darkPalette: 'midnight',
+    lightPalette: 'paper',
+    accent: 'ultraviolet',
+    preset: 'hyper',
+    ambientIntensity: 2.5,
+  });
+
+  assert.equal(store.get().themeMode, 'auto');
+  assert.equal(store.get().darkPalette, 'obsidian');
+  assert.equal(store.get().lightPalette, 'crystal');
+  assert.equal(store.get().accent, 'default');
+  assert.equal(store.get().preset, 'full');
+  assert.equal(store.get().ambientIntensity, 1);
+
+  store.set({ ambientIntensity: -0.75 });
+  assert.equal(store.get().ambientIntensity, 0);
+
+  store.set({ ambientIntensity: Number.NaN });
+  assert.equal(store.get().ambientIntensity, 0);
+
+  store.set({ ambientIntensity: 0.42, accent: 'iris' });
+  assert.equal(store.get().ambientIntensity, 0.42);
+  assert.equal(store.get().accent, 'iris');
+});
+
+test('storage persistence reloads saved config and safely handles broken/throwing storage', () => {
+  const storage = createMemoryStorage();
+  const key = 'dsh-obsidian-prism:test';
+
+  const storeA = createConfigStore({ storage, storageKey: key });
+  storeA.set({
+    themeMode: 'light',
+    lightPalette: 'alabaster',
+    accent: 'cobalt',
+    ambientIntensity: 0.6,
+    vialPosition: { x: 120, y: 340 },
+  });
+  storeA.setModule('horizonAurora', false);
+
+  const storeB = createConfigStore({ storage, storageKey: key });
+  assert.equal(storeB.get().themeMode, 'light');
+  assert.equal(storeB.get().lightPalette, 'alabaster');
+  assert.equal(storeB.get().accent, 'cobalt');
+  assert.equal(storeB.get().ambientIntensity, 0.6);
+  assert.equal(storeB.get().modules.horizonAurora, false);
+  assert.equal(storeB.get().modules.prismRim, true);
+  assert.deepEqual(storeB.get().vialPosition, { x: 120, y: 340 });
+
+  // Malformed JSON falls back to defaults without throwing
+  const badStorage = createMemoryStorage({ [key]: '{not valid json' });
+  const storeC = createConfigStore({ storage: badStorage, storageKey: key });
+  assert.deepEqual(storeC.get(), DEFAULT_CONFIG);
+
+  // Storage that throws on get/set must not throw from store methods
+  const throwingStorage = {
+    getItem() {
+      throw new Error('blocked');
+    },
+    setItem() {
+      throw new Error('quota exceeded');
+    },
+  };
+  const storeD = createConfigStore({ storage: throwingStorage, storageKey: key });
+  assert.doesNotThrow(() => storeD.set({ accent: 'mono' }));
+  assert.equal(storeD.get().accent, 'mono');
+});
+
+test('detectHostDark handles classes, data-theme, body background luminance, and matchMedia', () => {
+  // Explicit dark class on html
+  {
+    const { doc, win } = createFakeDom({ htmlClass: 'app dark' });
+    assert.equal(detectHostDark(doc, win), true);
+  }
+  // Explicit light class on body
+  {
+    const { doc, win } = createFakeDom({ bodyClass: 'light', prefersDark: true });
+    assert.equal(detectHostDark(doc, win), false);
+  }
+  // data-theme attribute
+  {
+    const { doc, win } = createFakeDom({ htmlTheme: 'dark', prefersDark: false });
+    assert.equal(detectHostDark(doc, win), true);
+  }
+  {
+    const { doc, win } = createFakeDom({ bodyTheme: 'light', prefersDark: true });
+    assert.equal(detectHostDark(doc, win), false);
+  }
+  // Computed body background luminance (dark vs light)
+  {
+    const { doc, win } = createFakeDom({ bodyBg: 'rgb(14, 14, 17)', prefersDark: false });
+    assert.equal(detectHostDark(doc, win), true);
+  }
+  {
+    const { doc, win } = createFakeDom({ bodyBg: 'rgb(244, 247, 251)', prefersDark: true });
+    assert.equal(detectHostDark(doc, win), false);
+  }
+  // Transparent body falls back to matchMedia
+  {
+    const { doc, win } = createFakeDom({ bodyBg: 'rgba(0, 0, 0, 0)', prefersDark: true });
+    assert.equal(detectHostDark(doc, win), true);
+  }
+  {
+    const { doc, win } = createFakeDom({ bodyBg: 'rgba(0, 0, 0, 0)', prefersDark: false });
+    assert.equal(detectHostDark(doc, win), false);
+  }
+});
+
+test('getActivePalette() returns complete token sets for all 4 palettes and getAccentTokens() covers all 5 accents', () => {
+  const requiredPaletteFields = [
+    'sidebar',
+    'canvas',
+    'surface',
+    'ink',
+    'isDark',
+    'inkRgb',
+    'waveRgb',
+    'rimStops',
+    'accentHex',
+    'borderCss',
+    'composerBg',
+  ];
+
+  const expectedHex = {
+    obsidian: { sidebar: '#08090D', canvas: '#101218', surface: '#171A22', ink: '#E8ECF4', isDark: true },
+    warm: { sidebar: '#0E0D0C', canvas: '#151413', surface: '#1E1C1A', ink: '#EFECE6', isDark: true },
+    crystal: { sidebar: '#E3EBF6', canvas: '#F6F9FD', surface: '#FFFFFF', ink: '#18212F', isDark: false },
+    alabaster: { sidebar: '#E6E0D3', canvas: '#F6F3EB', surface: '#FFFDF9', ink: '#26211B', isDark: false },
+  };
+
+  for (const [id, exp] of Object.entries(expectedHex)) {
+    const pal = PALETTES[id];
+    assert.ok(pal, `PALETTES.${id} should exist`);
+    for (const field of requiredPaletteFields) {
+      assert.ok(pal[field] !== undefined, `PALETTES.${id}.${field} must be defined`);
+    }
+    assert.equal(pal.sidebar.toUpperCase(), exp.sidebar);
+    assert.equal(pal.canvas.toUpperCase(), exp.canvas);
+    assert.equal(pal.surface.toUpperCase(), exp.surface);
+    assert.equal(pal.ink.toUpperCase(), exp.ink);
+    assert.equal(pal.isDark, exp.isDark);
+    assert.equal(pal.inkRgb.length, 3);
+    assert.equal(pal.waveRgb.length, 3);
+    assert.ok(Array.isArray(pal.rimStops) && pal.rimStops.length >= 2);
+  }
+
+  const store = createConfigStore({ storage: null });
+
+  store.set({ themeMode: 'dark', darkPalette: 'obsidian' });
+  assert.equal(store.resolveDark(), true);
+  assert.equal(store.getActivePalette().canvas.toUpperCase(), '#101218');
+
+  store.set({ themeMode: 'dark', darkPalette: 'warm' });
+  assert.equal(store.getActivePalette().canvas.toUpperCase(), '#151413');
+
+  store.set({ themeMode: 'light', lightPalette: 'crystal' });
+  assert.equal(store.resolveDark(), false);
+  assert.equal(store.getActivePalette().canvas.toUpperCase(), '#F6F9FD');
+
+  store.set({ themeMode: 'light', lightPalette: 'alabaster' });
+  assert.equal(store.getActivePalette().canvas.toUpperCase(), '#F6F3EB');
+
+  // Verify all 5 accents with shader codes 0..4 and dark/light tokens
+  const accentNames = ['default', 'cobalt', 'iris', 'amber', 'mono'];
+  accentNames.forEach((name, idx) => {
+    assert.ok(ACCENTS[name], `ACCENTS.${name} should exist`);
+    assert.equal(ACCENTS[name].code, idx);
+
+    store.set({ themeMode: 'dark', accent: name });
+    const darkAccent = store.getAccentTokens();
+    assert.equal(darkAccent.code, idx);
+    assert.equal(darkAccent.isDark, true);
+    assert.ok(Array.isArray(darkAccent.stops) && darkAccent.stops.length >= 2);
+
+    store.set({ themeMode: 'light', accent: name });
+    const lightAccent = store.getAccentTokens();
+    assert.equal(lightAccent.code, idx);
+    assert.equal(lightAccent.isDark, false);
+    assert.ok(Array.isArray(lightAccent.stops) && lightAccent.stops.length >= 2);
+  });
+});
+
+test('buildThemeCss and mountThemeStyles inject, update, toggle off, and cleanly dispose', () => {
+  const { doc, win } = createFakeDom({ bodyBg: 'rgb(14, 14, 17)' });
+  const store = createConfigStore({ storage: null, doc, win });
+
+  const css = buildThemeCss(store.getActivePalette(), store.getAccentTokens(), store.get());
+  assert.ok(css.includes('#08090D') || css.includes('#08090d'));
+  assert.ok(css.includes('--dsw-specific-sidebar-fill'));
+  assert.ok(css.includes('--dsw-alias-bg-base'));
+  assert.ok(css.includes('--dsh-windows-content-radius: 0px'));
+  assert.ok(css.includes('border-top-left-radius: 0px !important'));
+  assert.ok(css.includes('border-top: 1px solid var(--dsh-prism-border)'));
+  assert.ok(css.includes('[data-composer-seat]'));
+  assert.ok(css.includes('::selection'));
+
+  const handle = mountThemeStyles(store, { doc });
+  const styleEl = doc.getElementById('dsh-obsidian-prism-theme');
+  assert.ok(styleEl, 'style element should be injected into document.head');
+  assert.equal(styleEl.parentNode, doc.head);
+  assert.equal(doc.documentElement.getAttribute('data-dsh-prism-palette'), 'obsidian');
+  assert.equal(doc.documentElement.getAttribute('data-dsh-prism-dark'), 'true');
+  assert.equal(doc.documentElement.getAttribute('data-dsh-prism-accent'), 'default');
+
+  // Updating config updates attributes and CSS automatically
+  store.set({ themeMode: 'light', lightPalette: 'alabaster', accent: 'amber' });
+  assert.equal(doc.documentElement.getAttribute('data-dsh-prism-palette'), 'alabaster');
+  assert.equal(doc.documentElement.getAttribute('data-dsh-prism-dark'), 'false');
+  assert.equal(doc.documentElement.getAttribute('data-dsh-prism-accent'), 'amber');
+  assert.ok(styleEl.textContent.toUpperCase().includes('#F6F3EB'));
+
+  // Disabling themeStyles clears applied styles and attributes without breaking subscription
+  store.setModule('themeStyles', false);
+  assert.equal(doc.getElementById('dsh-obsidian-prism-theme'), null);
+  assert.equal(doc.documentElement.hasAttribute('data-dsh-prism-palette'), false);
+
+  // Re-enabling themeStyles re-injects style and attributes
+  store.setModule('themeStyles', true);
+  assert.ok(doc.getElementById('dsh-obsidian-prism-theme'));
+  assert.equal(doc.documentElement.getAttribute('data-dsh-prism-palette'), 'alabaster');
+
+  // Calling dispose() completely cleans up and unsubscribes
+  handle.dispose();
+  assert.equal(doc.getElementById('dsh-obsidian-prism-theme'), null);
+  assert.equal(doc.documentElement.hasAttribute('data-dsh-prism-palette'), false);
+  assert.equal(doc.documentElement.hasAttribute('data-dsh-prism-dark'), false);
+  assert.equal(doc.documentElement.hasAttribute('data-dsh-prism-accent'), false);
+
+  // Further store updates after dispose() must not re-inject anything
+  store.set({ themeMode: 'dark', darkPalette: 'warm' });
+  assert.equal(doc.getElementById('dsh-obsidian-prism-theme'), null);
+  assert.equal(doc.documentElement.hasAttribute('data-dsh-prism-palette'), false);
+
+  // Double dispose is safe
+  assert.doesNotThrow(() => handle.dispose());
+});

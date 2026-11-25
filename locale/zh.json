@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "黑曜棱镜 Obsidian Prism",
+    "description": "DeepSeek Harness 零依赖 WebGL2 光学与物理视觉引擎：二维波动方程字符涟漪矩阵（支持碰撞墙体反射与等比例渐变深浅云）、直连 DSH 会话后台数据库的硼硅玻璃上下文液柱试管、常驻地平线极光渐变、柯西色散 Voronoi 水晶滑块、鲸鱼娘像素桌宠组件，以及赛博朋克块状 RGB/VHS 悬停故障特效。（本插件灵感源自 @RMvdesi / B站 @泷MvI-ng 开发的 Google Antigravity 同款外观插件 Obsidian Prism）",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

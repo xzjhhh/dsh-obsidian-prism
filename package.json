@@ -1,0 +1,76 @@
+{
+  "name": "dsh-obsidian-prism",
+  "version": "1.0.0",
+  "description": "Obsidian Prism optical & WebGL2 physics visual engine for DeepSeek Harness (inspired by the Antigravity Obsidian Prism appearance plugin by @RMvdesi / 泷MvI-ng) — interactive ASCII wave matrix, live context vial, horizon aurora, Voronoi crystal slider, pixel companions, and cyberpunk datamosh hover glitch. · 黑曜棱镜：DeepSeek Harness 光学与 WebGL2 物理视觉引擎插件（灵感源自 @RMvdesi / B站 @泷MvI-ng 开发的 Google Antigravity 同款外观插件 Obsidian Prism）。",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/xzjhhh/dsh-obsidian-prism#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xzjhhh/dsh-obsidian-prism.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xzjhhh/dsh-obsidian-prism/issues"
+  },
+  "icon": "./assets/icon.svg",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/icon.svg"
+  },
+  "files": [
+    "lib",
+    "locale/*.json",
+    "docs/DETAIL*.md",
+    "assets/icon.svg",
+    "cordis.patch.yml",
+    "LICENSE",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "cordis",
+    "webgl2",
+    "shader",
+    "optical-ui",
+    "ascii-ripple",
+    "pixel-pet",
+    "theme"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    },
+    "compatibility": {
+      "dshReleases": {
+        "0.2.1-rc.3": "compatible",
+        "0.2.2-alpha.2": "compatible",
+        "0.2.2-rc.1": "compatible"
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "npm run build",
+    "pack:plugin": "npm pack",
+    "test": "node --test test/*.test.mjs",
+    "install:dsh": "node scripts/install-dsh.mjs",
+    "uninstall:dsh": "node scripts/uninstall-dsh.mjs"
+  },
+  "dependencies": {}
+}
