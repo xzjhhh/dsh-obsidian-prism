@@ -437,6 +437,9 @@ export function createCompanionRig(opts = {}) {
   /** @type {Array<object>} */
   const particles = [];
 
+  /** @type {Array<{ left: number, right: number }>} */
+  let obstacles = [];
+
   function getRailLeftPad() {
     if (explicitLeftPad !== null) {
       return Math.min(explicitLeftPad, Math.max(0, railWidth - RAIL_RIGHT_PAD));
@@ -688,6 +691,80 @@ export function createCompanionRig(opts = {}) {
     const minX = Math.min(halfW, railWidth * 0.5);
     const maxX = Math.max(minX, railWidth - halfW);
     return clamp(x, minX, maxX);
+  }
+
+  function resolveObstacleForCompanion(c, prevX = null) {
+    if (obstacles.length === 0 || c.dragging || c.stackParentId !== null) return;
+    if (c.y > 0.05 || Math.abs(c.vy) >= 1) return;
+
+    const halfW = c.width * 0.5;
+    const minX = Math.min(halfW, railWidth * 0.5);
+    const maxX = Math.max(minX, railWidth - halfW);
+
+    for (const obs of obstacles) {
+      const banLeft = obs.left - halfW;
+      const banRight = obs.right + halfW;
+      if (c.x <= banLeft || c.x >= banRight) continue;
+
+      const leftValid = banLeft >= minX;
+      const rightValid = banRight <= maxX;
+
+      if (typeof prevX === 'number' && prevX <= banLeft + 1 && leftValid) {
+        c.x = banLeft;
+        c.aiDir = -1;
+        c.facing = -1;
+        c.vx = -Math.max(Math.abs(c.vx) * 0.5, 8);
+      } else if (typeof prevX === 'number' && prevX >= banRight - 1 && rightValid) {
+        c.x = banRight;
+        c.aiDir = 1;
+        c.facing = 1;
+        c.vx = Math.max(Math.abs(c.vx) * 0.5, 8);
+      } else if (leftValid && rightValid) {
+        if (Math.abs(c.x - banLeft) <= Math.abs(banRight - c.x)) {
+          c.x = banLeft;
+          c.aiDir = -1;
+          c.facing = -1;
+          c.vx = Math.min(c.vx, 0);
+        } else {
+          c.x = banRight;
+          c.aiDir = 1;
+          c.facing = 1;
+          c.vx = Math.max(c.vx, 0);
+        }
+      } else if (leftValid) {
+        c.x = banLeft;
+        c.aiDir = -1;
+        c.facing = -1;
+        c.vx = Math.min(c.vx, 0);
+      } else if (rightValid) {
+        c.x = banRight;
+        c.aiDir = 1;
+        c.facing = 1;
+        c.vx = Math.max(c.vx, 0);
+      }
+    }
+  }
+
+  function setObstacles(spans = []) {
+    if (!Array.isArray(spans) || spans.length === 0) {
+      obstacles = [];
+      return;
+    }
+    const normalized = [];
+    for (const s of spans) {
+      if (!s) continue;
+      const left = Number(s.left);
+      const right = Number(s.right);
+      if (Number.isFinite(left) && Number.isFinite(right) && right > left) {
+        normalized.push({ left, right });
+      }
+    }
+    normalized.sort((a, b) => a.left - b.left);
+    obstacles = normalized;
+    for (const c of companions) {
+      resolveObstacleForCompanion(c, null);
+    }
+    syncStackedPositions();
   }
 
   function setRailWidth(w) {
@@ -1055,6 +1132,8 @@ export function createCompanionRig(opts = {}) {
         c.vx = -Math.abs(c.vx) * 0.5;
       }
 
+      resolveObstacleForCompanion(c, prevX);
+
       // Gravity & ground bounce with restitution
       if (c.y > 0 || c.vy > 0) {
         c.vy -= GRAVITY * dt;
@@ -1178,6 +1257,8 @@ export function createCompanionRig(opts = {}) {
     },
     step,
     setRailWidth,
+    setObstacles,
+    getObstacles: () => obstacles.map((o) => ({ ...o })),
     poke,
     startDrag,
     moveDrag,
@@ -1328,6 +1409,134 @@ function findComposerElement(doc, win, explicitTarget = null) {
   return fallback;
 }
 
+const DOCK_BADGE_SELECTORS = '[data-skillcore], [data-plugin], [class*="dock"]';
+const META_ROW_SELECTORS = '[class*="heroWorkspaceRow"], .composer-meta-row, [data-dsh-prism-composer-meta]';
+
+function isNodeVisibleForDock(el, win) {
+  if (!el || el.isConnected === false || el.hasAttribute?.('hidden')) return false;
+  if (el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0') {
+    return false;
+  }
+  if (typeof win?.getComputedStyle === 'function') {
+    try {
+      const cs = win.getComputedStyle(el);
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) {
+        return false;
+      }
+    } catch {
+      // Ignore mock style errors
+    }
+  }
+  return true;
+}
+
+function isTransparentBg(el, win) {
+  const inlineBg = String(el.style?.backgroundColor || '').trim().toLowerCase();
+  if (inlineBg === 'transparent' || inlineBg === 'rgba(0, 0, 0, 0)') return true;
+  if (typeof win?.getComputedStyle === 'function') {
+    try {
+      const cs = win.getComputedStyle(el);
+      const bg = String(cs?.backgroundColor || '').trim().toLowerCase();
+      if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return true;
+      return false;
+    } catch {
+      return !inlineBg;
+    }
+  }
+  return !inlineBg;
+}
+
+function unwrapTightDockElement(el, composerRect, win) {
+  let cur = el;
+  for (let depth = 0; depth < 3 && cur; depth += 1) {
+    if (typeof cur.getBoundingClientRect !== 'function') break;
+    const r = cur.getBoundingClientRect();
+    if (!r || r.width < composerRect.width * 0.75) break;
+    if (!isTransparentBg(cur, win)) break;
+    const visibleChildren = Array.from(cur.children || []).filter((ch) => isNodeVisibleForDock(ch, win));
+    if (visibleChildren.length !== 1) break;
+    cur = visibleChildren[0];
+  }
+  return cur;
+}
+
+function detectDockItemsAboveComposer(targetEl, rect, win, stageEl) {
+  if (!targetEl || !rect) return { wideDock: null, narrowDocks: [] };
+
+  const candidates = new Set();
+  const seat = targetEl.closest?.('[data-composer-seat]') || targetEl.parentNode;
+
+  if (seat && seat.tagName !== 'BODY' && seat.tagName !== 'HTML') {
+    if (typeof seat.querySelectorAll === 'function') {
+      try {
+        for (const el of seat.querySelectorAll(DOCK_BADGE_SELECTORS)) {
+          candidates.add(el);
+        }
+      } catch {
+        // Ignore selector errors in minimal mock DOMs
+      }
+    }
+    for (const ch of Array.from(seat.children || [])) {
+      candidates.add(ch);
+    }
+  }
+
+  // Also check previous siblings of targetEl and its immediate parent inside seat
+  const addPrevSiblings = (node) => {
+    if (!node?.parentNode?.children) return;
+    const siblings = Array.from(node.parentNode.children);
+    const idx = siblings.indexOf(node);
+    for (let i = Math.max(0, idx - 3); i < idx; i += 1) {
+      candidates.add(siblings[i]);
+    }
+  };
+  addPrevSiblings(targetEl);
+  if (targetEl.parentNode && targetEl.parentNode !== seat) {
+    addPrevSiblings(targetEl.parentNode);
+  }
+
+  const resolvedSet = new Set();
+  let wideDock = null;
+  const narrowDocks = [];
+
+  for (const raw of candidates) {
+    if (!raw || raw === targetEl || raw === stageEl) continue;
+    if (raw.contains?.(targetEl) || targetEl.contains?.(raw)) continue;
+    if (raw.hasAttribute?.('data-dsh-whale-companions') || raw.closest?.('[data-dsh-whale-companions]')) continue;
+    if (raw.matches?.(META_ROW_SELECTORS) || raw.closest?.(META_ROW_SELECTORS)) continue;
+    if (!isNodeVisibleForDock(raw, win)) continue;
+
+    const tight = unwrapTightDockElement(raw, rect, win);
+    if (!tight || tight === targetEl || tight === stageEl || resolvedSet.has(tight)) continue;
+    if (tight.contains?.(targetEl) || targetEl.contains?.(tight)) continue;
+    if (!isNodeVisibleForDock(tight, win)) continue;
+    if (typeof tight.getBoundingClientRect !== 'function') continue;
+
+    const r = tight.getBoundingClientRect();
+    if (!r || !Number.isFinite(r.left) || !Number.isFinite(r.top)) continue;
+    const right = Number.isFinite(r.right) ? r.right : r.left + r.width;
+    const bottom = Number.isFinite(r.bottom) ? r.bottom : r.top + r.height;
+    const width = right - r.left;
+    const height = bottom - r.top;
+
+    if (height < 12 || height > 56 || width < 40) continue;
+    if (bottom < rect.top - 16 || bottom > rect.top + 18) continue;
+    if (right <= rect.left - 8 || r.left >= rect.right + 8) continue;
+
+    resolvedSet.add(tight);
+    const norm = { left: r.left, top: r.top, right, bottom, width, height };
+    if (width >= rect.width * 0.58) {
+      if (!wideDock || norm.top < wideDock.top) {
+        wideDock = norm;
+      }
+    } else {
+      narrowDocks.push(norm);
+    }
+  }
+
+  return { wideDock, narrowDocks };
+}
+
 function drawPixelSprite(ctx, sprite, frameName, scale) {
   const grid = sprite.frames[frameName] || sprite.frames.idle || Object.values(sprite.frames)[0];
   if (!grid) return;
@@ -1442,11 +1651,15 @@ export function mountWhaleCompanions(configStore, opts = {}) {
   let stageTop = 0;
   let stageBottom = 0;
   let stageWidth = 0;
+  let rawTargetLeft = 0;
+  let rawTargetTop = 0;
+  let rawTargetWidth = 0;
   let hasTarget = false;
   let canvasDpr = 1;
 
   let bubbleTimerId = 0;
   let rescanTimerId = 0;
+  let inputRafId = 0;
   let bubbleOwnerId = null;
   let lastWhaleClickMs = -Infinity;
   let lastRainbowBubbleMs = -Infinity;
@@ -1698,6 +1911,22 @@ export function mountWhaleCompanions(configStore, opts = {}) {
       return;
     }
 
+    if (targetEl && targetEl.isConnected !== false && typeof targetEl.getBoundingClientRect === 'function') {
+      const rect = targetEl.getBoundingClientRect();
+      if (
+        rect &&
+        (Math.abs(rect.top - rawTargetTop) > 0.5 ||
+          Math.abs(rect.left - rawTargetLeft) > 0.5 ||
+          Math.abs(rect.width - rawTargetWidth) > 0.5)
+      ) {
+        measureTarget();
+        if (shouldSleep()) {
+          sleeping = true;
+          return;
+        }
+      }
+    }
+
     const now = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : getNow();
     const dt = lastFrameMs > 0 ? Math.min(MAX_DT, Math.max(0, (now - lastFrameMs) / 1000)) : FIXED_DT;
     lastFrameMs = now;
@@ -1748,10 +1977,31 @@ export function mountWhaleCompanions(configStore, opts = {}) {
     }
 
     const inset = Math.min(18, Math.max(8, parseRadiusPx(style) * 0.65));
+    rawTargetLeft = rect.left;
+    rawTargetTop = rect.top;
+    rawTargetWidth = rect.width;
     stageLeft = rect.left + inset;
     stageWidth = Math.max(60, rect.width - inset * 2);
-    stageBottom = rect.top;
-    stageTop = rect.top - STAGE_HEIGHT;
+
+    const { wideDock, narrowDocks } = detectDockItemsAboveComposer(targetEl, rect, win, stage);
+    if (wideDock) {
+      stageBottom = Math.min(rect.top, wideDock.top);
+      rig.setObstacles([]);
+    } else {
+      stageBottom = rect.top;
+      if (narrowDocks.length > 0) {
+        rig.setObstacles(
+          narrowDocks.map((d) => ({
+            left: d.left - stageLeft - 8,
+            right: d.right - stageLeft + 8,
+          })),
+        );
+      } else {
+        rig.setObstacles([]);
+      }
+    }
+
+    stageTop = stageBottom - STAGE_HEIGHT;
     canvasDpr = clamp(Number(win.devicePixelRatio) || 1, 1, 2);
     hasTarget = true;
 
@@ -1946,6 +2196,25 @@ export function mountWhaleCompanions(configStore, opts = {}) {
     measureTarget();
   };
 
+  const onDocInput = (ev) => {
+    if (disposed || !targetEl) return;
+    const src = ev?.target;
+    if (src) {
+      const seatEl = targetEl.closest?.('[data-composer-seat]');
+      const inComposer =
+        src === targetEl ||
+        targetEl.contains?.(src) ||
+        (seatEl && (src === seatEl || seatEl.contains?.(src)));
+      if (!inComposer) return;
+    }
+    if (!inputRafId) {
+      inputRafId = reqRaf(() => {
+        inputRafId = 0;
+        if (!disposed) measureTarget();
+      });
+    }
+  };
+
   let resizeObserver = null;
   let mutationObserver = null;
 
@@ -1964,6 +2233,10 @@ export function mountWhaleCompanions(configStore, opts = {}) {
           if (!disposed) measureTarget();
         });
         resizeObserver.observe(targetEl);
+        const seatEl = targetEl.closest?.('[data-composer-seat]');
+        if (seatEl && seatEl !== targetEl) {
+          resizeObserver.observe(seatEl);
+        }
       } catch {
         resizeObserver = null;
       }
@@ -2013,6 +2286,7 @@ export function mountWhaleCompanions(configStore, opts = {}) {
   win.addEventListener('blur', onWindowBlur);
   win.addEventListener('focus', onWindowFocus);
   doc.addEventListener('visibilitychange', onVisibilityChange);
+  doc.addEventListener('input', onDocInput, { capture: true, passive: true });
 
   const unsubscribeConfig =
     typeof configStore?.subscribe === 'function'
@@ -2048,6 +2322,10 @@ export function mountWhaleCompanions(configStore, opts = {}) {
       clearTimer(rescanTimerId);
       rescanTimerId = 0;
     }
+    if (inputRafId) {
+      cancelRaf(inputRafId);
+      inputRafId = 0;
+    }
 
     resizeObserver?.disconnect?.();
     resizeObserver = null;
@@ -2062,6 +2340,7 @@ export function mountWhaleCompanions(configStore, opts = {}) {
     win.removeEventListener('blur', onWindowBlur);
     win.removeEventListener('focus', onWindowFocus);
     doc.removeEventListener('visibilitychange', onVisibilityChange);
+    doc.removeEventListener('input', onDocInput, { capture: true, passive: true });
 
     for (const entry of hitButtons.values()) {
       for (const fn of entry.cleanup) fn();

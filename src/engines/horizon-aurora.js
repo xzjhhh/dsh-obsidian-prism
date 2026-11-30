@@ -1,3 +1,5 @@
+import { isPluginOrNonChatView } from '../core/view-guard.js';
+
 const SIDEBAR_SELECTOR =
   'aside, nav, [data-sidebar], .dsh-sidebar, [class*="sidebarCol"], [class*="SidebarCol"], [data-sidebar-drawer]';
 const MAIN_WORKSPACE_SELECTOR =
@@ -305,6 +307,7 @@ function detectComposerCardLocalRect(doc, win, canvasLeft, canvasTop, cssWidth, 
   if (!doc || typeof doc.querySelectorAll !== 'function') return null;
 
   let bestRect = null;
+  let bestEl = null;
   let bestPriority = 0;
   let bestRadius = 16;
 
@@ -341,6 +344,7 @@ function detectComposerCardLocalRect(doc, win, canvasLeft, canvasTop, cssWidth, 
       (priority === bestPriority && bestRect && w * h > bestRect.width * bestRect.height)
     ) {
       bestRect = { left: r.left, top: r.top, right, bottom, width: w, height: h };
+      bestEl = el;
       bestPriority = priority;
       if (typeof win?.getComputedStyle === 'function') {
         const cs = win.getComputedStyle(el);
@@ -369,6 +373,7 @@ function detectComposerCardLocalRect(doc, win, canvasLeft, canvasTop, cssWidth, 
     width: localRight - localLeft,
     height: localBottom - localTop,
     radiusPx: bestRadius,
+    el: bestEl,
   };
 }
 
@@ -388,7 +393,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
       setActive() {},
       dispose() {},
       getStats() {
-        return { active: false, sleeping: true, backend: 'none', fps: 0, surge: 0, reach: 0 };
+        return { active: false, sleeping: true, backend: 'none', fps: 0, surge: 0, reach: 0, hiddenByPluginView: false };
       },
     };
   }
@@ -404,6 +409,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
   let rafId = 0;
   let backend = 'none';
   let pausedByVisibility = Boolean(doc.hidden);
+  let hiddenByPluginView = isPluginOrNonChatView(doc, win);
 
   let manualActive = false;
   let domActive = detectDomStreaming(doc);
@@ -521,6 +527,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
   }
 
   let observedSidebar = null;
+  let observedComposer = null;
   const ResizeObs = win.ResizeObserver ?? globalThis.ResizeObserver;
   const resizeObserver = typeof ResizeObs === 'function'
     ? new ResizeObs(() => {
@@ -540,6 +547,16 @@ export function mountHorizonAurora(configStore, opts = {}) {
       cssWidth,
       cssHeight,
     );
+    const nextComposerEl = composerLocalRect?.el ?? null;
+    if (resizeObserver && nextComposerEl !== observedComposer) {
+      if (observedComposer && observedComposer !== observedSidebar) {
+        resizeObserver.unobserve(observedComposer);
+      }
+      if (nextComposerEl && nextComposerEl !== observedSidebar) {
+        resizeObserver.observe(nextComposerEl);
+      }
+      observedComposer = nextComposerEl;
+    }
   }
 
   function syncLayout() {
@@ -554,8 +571,12 @@ export function mountHorizonAurora(configStore, opts = {}) {
     } else {
       const { sidebarEl, sidebarWidth, vw, vh } = detectSidebarLayout(doc, win);
       if (resizeObserver && sidebarEl !== observedSidebar) {
-        if (observedSidebar) resizeObserver.unobserve(observedSidebar);
-        if (sidebarEl) resizeObserver.observe(sidebarEl);
+        if (observedSidebar && observedSidebar !== observedComposer) {
+          resizeObserver.unobserve(observedSidebar);
+        }
+        if (sidebarEl && sidebarEl !== observedComposer) {
+          resizeObserver.observe(sidebarEl);
+        }
         observedSidebar = sidebarEl;
       }
       canvasLeft = sidebarWidth;
@@ -686,7 +707,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
   }
 
   function renderFrame() {
-    if (!isEnabled()) {
+    if (!isEnabled() || hiddenByPluginView) {
       canvas.style.display = 'none';
       return;
     }
@@ -710,7 +731,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
 
   function tick(now) {
     rafId = 0;
-    if (disposed || pausedByVisibility || !isEnabled()) {
+    if (disposed || pausedByVisibility || hiddenByPluginView || !isEnabled()) {
       enterSleep();
       return;
     }
@@ -771,7 +792,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
   }
 
   function wake() {
-    if (disposed || pausedByVisibility || !isEnabled()) return;
+    if (disposed || pausedByVisibility || hiddenByPluginView || !isEnabled()) return;
     const now = getNow();
     if (isEffectivelyActive()) {
       idleSinceMs = now;
@@ -782,6 +803,25 @@ export function mountHorizonAurora(configStore, opts = {}) {
       lastRenderMs = 0;
       if (!rafId) rafId = reqRaf(tick);
     }
+  }
+
+  function syncPluginViewVisibility() {
+    const next = isPluginOrNonChatView(doc, win);
+    if (next === hiddenByPluginView) return next;
+    hiddenByPluginView = next;
+    if (hiddenByPluginView) {
+      canvas.style.display = 'none';
+      enterSleep();
+    } else if (isEnabled()) {
+      canvas.style.display = 'block';
+      syncLayout();
+      renderFrame();
+      if (isEffectivelyActive()) {
+        idleSinceMs = getNow();
+        wake();
+      }
+    }
+    return hiddenByPluginView;
   }
 
   function setActive(active) {
@@ -810,6 +850,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
         Promise.resolve().then(() => {
           mutationCheckQueued = false;
           if (disposed) return;
+          if (syncPluginViewVisibility()) return;
           if (!container) {
             const { sidebarWidth, vw } = detectSidebarLayout(doc, win);
             if (sidebarWidth !== canvasLeft || Math.max(1, vw - sidebarWidth) !== cssWidth) {
@@ -839,7 +880,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['data-streaming', 'data-generating', 'aria-busy'],
+        attributeFilter: ['data-streaming', 'data-generating', 'aria-busy', 'aria-selected', 'hidden'],
       });
     } catch {
       // Ignore mock observer failures
@@ -896,7 +937,8 @@ export function mountHorizonAurora(configStore, opts = {}) {
 
   function update() {
     if (disposed) return;
-    if (!isEnabled()) {
+    hiddenByPluginView = isPluginOrNonChatView(doc, win);
+    if (!isEnabled() || hiddenByPluginView) {
       canvas.style.display = 'none';
       enterSleep();
       return;
@@ -915,7 +957,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
 
   syncLayout();
   renderFrame();
-  if (isEnabled() && !pausedByVisibility && isEffectivelyActive()) {
+  if (isEnabled() && !pausedByVisibility && !hiddenByPluginView && isEffectivelyActive()) {
     wake();
   }
 
@@ -926,6 +968,8 @@ export function mountHorizonAurora(configStore, opts = {}) {
     unsubscribe();
     mutationObserver?.disconnect?.();
     resizeObserver?.disconnect?.();
+    observedSidebar = null;
+    observedComposer = null;
     win.removeEventListener?.('resize', onResize);
     win.removeEventListener?.('blur', onBlur);
     win.removeEventListener?.('focus', onFocus);
@@ -939,12 +983,13 @@ export function mountHorizonAurora(configStore, opts = {}) {
 
   function getStats() {
     return {
-      active: !disposed && isEnabled() && isEffectivelyActive(),
+      active: !disposed && isEnabled() && !hiddenByPluginView && isEffectivelyActive(),
       sleeping,
       backend,
       fps: sleeping ? 0 : Math.round(smoothedFps),
       surge: Number(surge.toFixed(3)),
       reach: Number(reach.toFixed(3)),
+      hiddenByPluginView,
     };
   }
 

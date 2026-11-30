@@ -1,3 +1,5 @@
+import { isPluginOrNonChatView } from '../core/view-guard.js';
+
 const WAVE_STEP = 1 / 180;
 const MAX_DT = 0.05;
 const MAX_SUBSTEPS = 12;
@@ -1197,7 +1199,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
       triggerBurst() {},
       dispose() {},
       getStats() {
-        return { active: false, sleeping: true, backend: 'none', fps: 0 };
+        return { active: false, sleeping: true, backend: 'none', fps: 0, hiddenByPluginView: false };
       },
     };
   }
@@ -1226,6 +1228,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
   let elapsedSec = 0;
   let backend = 'none';
   let pausedByVisibility = Boolean(doc.hidden);
+  let hiddenByPluginView = isPluginOrNonChatView(doc, win);
 
   let canvasLeft = 0;
   let canvasTop = 0;
@@ -1652,14 +1655,15 @@ export function mountRippleMatrix(configStore, opts = {}) {
 
   function collectProtectedZones() {
     if (!doc || typeof doc.querySelectorAll !== 'function') {
-      return { rects: [], composerRect: null, heroRect: null, isDensePage: false };
+      return { rects: [], composerRect: null, composerEl: null, heroRect: null, isDensePage: false };
     }
     const rects = [];
     let detectedComposerRect = null;
+    let detectedComposerEl = null;
     let detectedComposerPriority = 0;
     let detectedHeroRect = null;
 
-    function considerComposerCandidate(rect, priority) {
+    function considerComposerCandidate(rect, priority, el = null) {
       if (!rect || isFullCanvasWrapper(rect)) return;
       if (rect.width < 40 || rect.height < 16 || rect.height > cssHeight * 0.65) return;
       if (
@@ -1669,6 +1673,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
           rect.width * rect.height > detectedComposerRect.width * detectedComposerRect.height)
       ) {
         detectedComposerRect = rect;
+        detectedComposerEl = el;
         detectedComposerPriority = priority;
       }
     }
@@ -1705,24 +1710,25 @@ export function mountRippleMatrix(configStore, opts = {}) {
       ) {
         if (!hasHero) {
           pushPaddedRect(rects, rect, -1);
-          considerComposerCandidate(rect, 4);
+          considerComposerCandidate(rect, 4, el);
         }
       } else if (tag === 'TEXTAREA' || el.getAttribute?.('contenteditable') === 'true') {
         const cardRect = findComposerCardRect(el, rect);
         pushPaddedRect(rects, cardRect, -1);
-        considerComposerCandidate(cardRect, 2);
+        const cardEl = el.closest?.('[data-composer-card], [data-composer-box], .dsh-composer') || el;
+        considerComposerCandidate(cardRect, 2, cardEl);
       } else if (
         el.hasAttribute?.('data-composer-seat') ||
         el.hasAttribute?.('data-dsh-prism-composer-dock')
       ) {
         if (!hasHero && !hasInnerCard) {
           pushPaddedRect(rects, rect, -1);
-          considerComposerCandidate(rect, 3);
+          considerComposerCandidate(rect, 3, el);
         }
       } else if (tag === 'FORM' && rect.height <= cssHeight * 0.65 && !hasHero) {
         pushPaddedRect(rects, rect, -1);
         if (el.querySelector?.('textarea, [contenteditable="true"]')) {
-          considerComposerCandidate(rect, 1);
+          considerComposerCandidate(rect, 1, el);
         }
       }
     }
@@ -1901,6 +1907,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
     return {
       rects: pruneContainedRects(rects),
       composerRect: detectedComposerRect,
+      composerEl: detectedComposerEl,
       heroRect: detectedHeroRect,
       isDensePage,
     };
@@ -1920,7 +1927,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
   }
 
   function shouldRunComposerPulse() {
-    if (disposed || pausedByVisibility) return false;
+    if (disposed || pausedByVisibility || hiddenByPluginView) return false;
     if (!composerRect || densePage) return false;
     const cfg = configStore?.get?.();
     if (cfg) {
@@ -2038,6 +2045,16 @@ export function mountRippleMatrix(configStore, opts = {}) {
     const collected = collectProtectedZones();
     protectedRects = collected.rects;
     composerRect = collected.composerRect;
+    const nextComposerEl = collected.composerEl ?? null;
+    if (resizeObserver && nextComposerEl !== observedComposer) {
+      if (observedComposer && observedComposer !== observedSidebar) {
+        resizeObserver.unobserve(observedComposer);
+      }
+      if (nextComposerEl && nextComposerEl !== observedSidebar) {
+        resizeObserver.observe(nextComposerEl);
+      }
+      observedComposer = nextComposerEl;
+    }
     const heroWallRect = collected.heroRect;
     densePage = collected.isDensePage;
 
@@ -2098,20 +2115,51 @@ export function mountRippleMatrix(configStore, opts = {}) {
   }
 
   let observedSidebar = null;
+  let observedComposer = null;
   const ResizeObs = win.ResizeObserver ?? globalThis.ResizeObserver;
   const resizeObserver = typeof ResizeObs === 'function'
-    ? new ResizeObs(() => {
+    ? new ResizeObs((entries) => {
         if (!disposed) {
-          syncLayout();
-          wake();
+          const composerOnly =
+            Array.isArray(entries) &&
+            entries.length > 0 &&
+            observedComposer &&
+            entries.every((e) => e?.target === observedComposer);
+          if (composerOnly) {
+            refreshCalmZones(getNow());
+            if (!hiddenByPluginView && isEnabled()) {
+              renderFrame();
+            }
+          } else {
+            syncLayout();
+            renderFrame();
+            wake();
+          }
         }
       })
     : null;
+
+  function syncPluginViewVisibility() {
+    const next = isPluginOrNonChatView(doc, win);
+    if (next === hiddenByPluginView) return next;
+    hiddenByPluginView = next;
+    if (hiddenByPluginView) {
+      canvas.style.display = 'none';
+      stopComposerPulseTimer();
+      enterSleep();
+    } else if (isEnabled()) {
+      canvas.style.display = 'block';
+      syncLayout();
+      renderFrame();
+    }
+    return hiddenByPluginView;
+  }
 
   const MutationObs = win.MutationObserver ?? globalThis.MutationObserver;
   const mutationObserver = typeof MutationObs === 'function' && doc.body
     ? new MutationObs(() => {
         if (disposed || pausedByVisibility) return;
+        if (syncPluginViewVisibility()) return;
         calmDirty = true;
         const now = getNow();
         if (now - lastCalmScanMs >= 160) {
@@ -2129,7 +2177,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'data-state'],
+        attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'data-state', 'aria-selected'],
       });
     } catch {
       // Ignore observer setup errors in restricted DOMs
@@ -2149,8 +2197,12 @@ export function mountRippleMatrix(configStore, opts = {}) {
       } else {
         const { sidebarEl, sidebarWidth, topBarHeight, vw, vh } = detectSidebarLayout(doc, win);
         if (resizeObserver && sidebarEl !== observedSidebar) {
-          if (observedSidebar) resizeObserver.unobserve(observedSidebar);
-          if (sidebarEl) resizeObserver.observe(sidebarEl);
+          if (observedSidebar && observedSidebar !== observedComposer) {
+            resizeObserver.unobserve(observedSidebar);
+          }
+          if (sidebarEl && sidebarEl !== observedComposer) {
+            resizeObserver.observe(sidebarEl);
+          }
           observedSidebar = sidebarEl;
         }
         canvasLeft = sidebarWidth;
@@ -2554,7 +2606,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
 
   function renderFrame() {
     const rc = getRenderConfig();
-    if (!isEnabled()) {
+    if (!isEnabled() || hiddenByPluginView) {
       canvas.style.display = 'none';
       return;
     }
@@ -2577,7 +2629,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
 
   function tick(now) {
     rafId = 0;
-    if (disposed || pausedByVisibility || !isEnabled()) {
+    if (disposed || pausedByVisibility || hiddenByPluginView || !isEnabled()) {
       enterSleep();
       return;
     }
@@ -2625,7 +2677,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
   }
 
   function wake() {
-    if (disposed || pausedByVisibility || !isEnabled()) return;
+    if (disposed || pausedByVisibility || hiddenByPluginView || !isEnabled()) return;
     const now = getNow();
     lastActivityMs = now;
     if (sleeping) {
@@ -2644,7 +2696,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
   }
 
   function triggerBurst(clientX, clientY, burstOpts = {}) {
-    if (disposed || !isEnabled()) return;
+    if (disposed || hiddenByPluginView || !isEnabled()) return;
     const { lx, ly, col, row } = clientToGrid(clientX, clientY);
     if (burstOpts?.respectCalm && isPointInProtectedZone(lx, ly)) return;
     cursorX = lx;
@@ -2658,7 +2710,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
   }
 
   function onPointerMove(e) {
-    if (disposed || pausedByVisibility || !isEnabled()) return;
+    if (disposed || pausedByVisibility || hiddenByPluginView || !isEnabled()) return;
     const cx = Number(e?.clientX);
     const cy = Number(e?.clientY);
     if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
@@ -2692,7 +2744,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
   }
 
   function onPointerDown(e) {
-    if (disposed || pausedByVisibility || !isEnabled()) return;
+    if (disposed || pausedByVisibility || hiddenByPluginView || !isEnabled()) return;
     const cx = Number(e?.clientX);
     const cy = Number(e?.clientY);
     if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
@@ -2782,7 +2834,8 @@ export function mountRippleMatrix(configStore, opts = {}) {
 
   function update() {
     if (disposed) return;
-    if (!isEnabled()) {
+    hiddenByPluginView = isPluginOrNonChatView(doc, win);
+    if (!isEnabled() || hiddenByPluginView) {
       canvas.style.display = 'none';
       field.reset();
       stopComposerPulseTimer();
@@ -2801,7 +2854,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
 
   syncLayout();
   renderFrame();
-  if (isEnabled() && !pausedByVisibility) {
+  if (isEnabled() && !pausedByVisibility && !hiddenByPluginView) {
     wake();
   }
 
@@ -2812,6 +2865,8 @@ export function mountRippleMatrix(configStore, opts = {}) {
     enterSleep();
     unsubscribe();
     resizeObserver?.disconnect?.();
+    observedSidebar = null;
+    observedComposer = null;
     mutationObserver?.disconnect?.();
     win.removeEventListener?.('pointermove', onPointerMove);
     win.removeEventListener?.('pointerdown', onPointerDown);
@@ -2830,10 +2885,11 @@ export function mountRippleMatrix(configStore, opts = {}) {
 
   function getStats() {
     return {
-      active: !disposed && isEnabled() && !pausedByVisibility && field.isMoving(),
+      active: !disposed && isEnabled() && !pausedByVisibility && !hiddenByPluginView && field.isMoving(),
       sleeping,
       backend,
       fps: sleeping ? 0 : Math.round(smoothedFps),
+      hiddenByPluginView,
     };
   }
 

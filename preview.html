@@ -360,6 +360,126 @@
       color: var(--dsh-prism-ink, var(--shell-ink));
     }
 
+    /* Conversation Plugin Tab Bar */
+    .dsh-workspace-col {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--dsh-prism-canvas, var(--shell-bg));
+    }
+
+    .dsh-conv-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 36px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--dsh-prism-border, var(--shell-border));
+      background: var(--dsh-prism-sidebar, var(--shell-topbar));
+      position: relative;
+      z-index: 6;
+      flex-shrink: 0;
+    }
+
+    .dsh-conv-tab {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--dsh-prism-ink-muted, var(--shell-muted));
+      font-size: 12px;
+      font-weight: 550;
+      padding: 4px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .dsh-conv-tab:hover {
+      background: var(--shell-hover);
+      color: var(--dsh-prism-ink, var(--shell-ink));
+    }
+
+    .dsh-conv-tab[aria-selected="true"] {
+      background: var(--shell-active);
+      border-color: color-mix(in srgb, var(--dsh-prism-accent, #2563EB) 34%, transparent);
+      color: var(--dsh-prism-accent, #2563EB);
+    }
+
+    .dsh-plugin-panel {
+      flex: 1;
+      min-height: 0;
+      padding: 28px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      background: var(--dsh-prism-canvas, var(--shell-bg));
+      position: relative;
+      z-index: 4;
+      overflow-y: auto;
+    }
+
+    .dsh-plugin-panel[hidden] {
+      display: none;
+    }
+
+    .dsh-plugin-card {
+      max-width: 720px;
+      border-radius: 14px;
+      border: 1px solid var(--dsh-prism-border, var(--shell-border));
+      background: var(--dsh-prism-surface, var(--shell-surface));
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dsh-plugin-card h2 {
+      margin: 0;
+      font-size: 15px;
+      color: var(--dsh-prism-ink, var(--shell-ink));
+    }
+
+    .dsh-plugin-card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--dsh-prism-ink-muted, var(--shell-muted));
+    }
+
+    .dsh-input-dock {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      margin-bottom: 6px;
+      background: transparent;
+    }
+
+    .dsh-input-dock[hidden] {
+      display: none;
+    }
+
+    .dsh-skillcore-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #059669;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.30);
+      backdrop-filter: blur(8px);
+    }
+
+    :root[data-dsh-prism-dark="true"] .dsh-skillcore-pill,
+    :root[data-theme="dark"] .dsh-skillcore-pill {
+      color: #34D399;
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(52, 211, 153, 0.32);
+    }
+
     /* Right Main Workspace — intentionally position: static so z-index:0 WebGL canvases sit above main bg and below .workspace-inner */
     main[data-workspace],
     [data-conversation-content] {
@@ -371,6 +491,10 @@
       background-color: var(--dsh-prism-canvas, var(--shell-bg));
       border-top-left-radius: 0;
       box-shadow: -1px -1px 0 var(--dsh-prism-border, var(--shell-border));
+    }
+
+    [data-conversation-content][hidden] {
+      display: none;
     }
 
     [data-conversation-scroll] {
@@ -1016,14 +1140,29 @@
       </aside>
 
       <!-- Right Main Workspace (Mirrors real DeepSeek Harness conversation DOM) -->
-      <div
-        class="an3WzG_body"
-        data-conversation-content=""
-        data-conversation-region="chat"
-        data-content-phase="hero"
-        data-workspace
-        data-chat-canvas
-      >
+      <div class="dsh-workspace-col">
+        <div class="dsh-conv-tabs" data-conversation-tabs="true" role="tablist" aria-label="会话视图标签">
+          <button type="button" class="dsh-conv-tab" id="tab-chat" role="tab" aria-selected="true">对话</button>
+          <button type="button" class="dsh-conv-tab" id="tab-context" role="tab" aria-selected="false">上下文 (插件)</button>
+        </div>
+
+        <div class="dsh-plugin-panel" id="plugin-context-panel" data-plugin-panel="billion-context" hidden>
+          <div class="dsh-plugin-card">
+            <h2>上下文检查器 · Billion Context 插件面板</h2>
+            <p>切换到插件标签页时，地平线极光（Horizon Aurora）与涟漪矩阵（Ripple Matrix）应自动隐藏并进入 0fps 休眠，不会遮挡插件界面。</p>
+            <p>切回「对话」标签页后，所有光学画布应立即恢复显示。</p>
+          </div>
+        </div>
+
+        <div
+          class="an3WzG_body"
+          id="conversation-content"
+          data-conversation-content=""
+          data-conversation-region="chat"
+          data-content-phase="hero"
+          data-workspace
+          data-chat-canvas
+        >
         <div class="an3WzG_scrollBody" data-conversation-scroll="">
           <div class="an3WzG_composerSeat" data-composer-seat="" data-conversation-region="composer">
             <div class="an3WzG_composerStack an3WzG_composerHero composerStack composerHero workspace-inner">
@@ -1102,6 +1241,11 @@
                   </div>
                 </div>
 
+                <!-- Toggleable Skillcore Dock Pill -->
+                <div class="dsh-input-dock conversation-input-dock" id="skillcore-dock" hidden>
+                  <div class="dsh-skillcore-pill" data-skillcore="true">● 领域规则内核已激活</div>
+                </div>
+
                 <!-- Composer Card -->
                 <div class="InputBar_card composer-card" data-composer-card="true" data-prism-rim>
                   <textarea
@@ -1132,6 +1276,7 @@
             </div>
           </div>
         </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1142,6 +1287,7 @@
     <button type="button" class="tb-btn" id="tb-stream" data-active="false">模拟流式生成</button>
     <button type="button" class="tb-btn" id="tb-theme">切换深/浅宿主</button>
     <button type="button" class="tb-btn" id="tb-model" data-active="false">打开模型菜单</button>
+    <button type="button" class="tb-btn" id="tb-dock-pill" data-active="false">领域内核胶囊</button>
     <button type="button" class="tb-btn" id="tb-rainbow" title="触发鲸鱼娘极光叠叠乐彩虹彩蛋">🌈 鲸鱼娘彩虹</button>
     <span class="tb-hud" id="tb-hud">待机 · 0fps</span>
   </div>
@@ -1362,6 +1508,37 @@
       // Whale-chan Rainbow Easter Egg helper
       document.getElementById('tb-rainbow').addEventListener('click', () => {
         runtime.triggerRainbow();
+      });
+
+      // Conversation tab bar simulation (对话 / 上下文 插件)
+      const tabChat = document.getElementById('tab-chat');
+      const tabContext = document.getElementById('tab-context');
+      const pluginContextPanel = document.getElementById('plugin-context-panel');
+      function switchConversationTab(mode) {
+        const isPlugin = mode === 'context';
+        tabChat.setAttribute('aria-selected', String(!isPlugin));
+        tabContext.setAttribute('aria-selected', String(isPlugin));
+        if (convRoot) convRoot.hidden = isPlugin;
+        if (pluginContextPanel) pluginContextPanel.hidden = !isPlugin;
+      }
+      tabChat.addEventListener('click', () => switchConversationTab('chat'));
+      tabContext.addEventListener('click', () => switchConversationTab('context'));
+
+      // Toggleable dock pill ("● 领域规则内核已激活")
+      const tbDockPill = document.getElementById('tb-dock-pill');
+      const skillcoreDock = document.getElementById('skillcore-dock');
+      tbDockPill.addEventListener('click', () => {
+        const nextVisible = skillcoreDock.hidden;
+        skillcoreDock.hidden = !nextVisible;
+        tbDockPill.setAttribute('data-active', String(nextVisible));
+        runtime.engines?.whaleCompanions?.refreshTarget?.();
+      });
+
+      // Auto-expand composer textarea (>3 lines) for live resize QA
+      const composerInput = document.getElementById('composer-input');
+      composerInput.addEventListener('input', () => {
+        composerInput.style.height = 'auto';
+        composerInput.style.height = `${Math.min(220, Math.max(76, composerInput.scrollHeight))}px`;
       });
 
       // Live HUD readout

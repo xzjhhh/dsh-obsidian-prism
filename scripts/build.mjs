@@ -9,6 +9,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 
 export const MODULE_ORDER = [
   'src/core/config.js',
+  'src/core/view-guard.js',
   'src/theme/palettes.js',
   'src/engines/home-stage.js',
   'src/engines/ripple-matrix.js',

@@ -352,7 +352,7 @@ test('scripts/build.mjs produces syntax-valid lib/client.js', () => {
   const result = buildClientBundle({ rootDir: ROOT_DIR, verify: true });
   assert.ok(fs.existsSync(result.outPath), 'lib/client.js must exist');
   assert.ok(result.bytes > 1024, 'lib/client.js must be non-empty');
-  assert.equal(result.modules, 11);
+  assert.equal(result.modules, 12);
 
   assert.doesNotThrow(() => {
     execFileSync(process.execPath, ['--check', result.outPath], { stdio: 'pipe' });

@@ -497,6 +497,7 @@ test('all three engine mounts degrade gracefully without DOM and dispose safely'
     sleeping: true,
     backend: 'none',
     fps: 0,
+    hiddenByPluginView: false,
   });
   ripple.update();
   ripple.triggerBurst(100, 100);
