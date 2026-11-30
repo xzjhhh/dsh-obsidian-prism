@@ -78,7 +78,7 @@ function hasVisibleHeroPhrase(doc, win) {
 
 /**
  * Returns true when DeepSeek Harness is currently displaying a plugin view,
- * conversation plugin tab (e.g. 上下文 / 检查), full-panel plugin iframe/terminal,
+ * non-chat conversation tab (e.g. 轨迹 / 上下文 / 检查), full-panel plugin iframe/terminal,
  * or non-chat shell page (Automations / Schedule / Plugins), so ambient visual
  * canvases (Horizon Aurora, Ripple Matrix) yield and do not paint over plugin UI.
  */
@@ -93,7 +93,7 @@ export function isPluginOrNonChatView(doc, win) {
   const hasVisibleComposer = hasVisibleMatch(doc, win, COMPOSER_SELECTOR);
   const hasVisibleChatSurface = hasVisibleComposer || hasVisibleMatch(doc, win, CHAT_SURFACE_SELECTOR);
 
-  // Check 2: Conversation plugin tab bar [data-conversation-tabs]
+  // Check 2: Conversation tab bar [data-conversation-tabs]
   const tabBars = queryAllSafe(doc, '[data-conversation-tabs]');
   for (const tabsEl of tabBars) {
     if (!isElementVisible(tabsEl, win)) continue;
@@ -106,8 +106,7 @@ export function isPluginOrNonChatView(doc, win) {
       if (
         activeTab &&
         activeTab !== allTabs[0] &&
-        !CHAT_TAB_RE.test(String(activeTab.textContent || '').trim()) &&
-        !hasVisibleComposer
+        !CHAT_TAB_RE.test(String(activeTab.textContent || '').trim())
       ) {
         return true;
       }

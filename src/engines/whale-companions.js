@@ -1409,7 +1409,7 @@ function findComposerElement(doc, win, explicitTarget = null) {
   return fallback;
 }
 
-const DOCK_BADGE_SELECTORS = '[data-skillcore], [data-plugin], [class*="dock"]';
+const DOCK_BADGE_SELECTORS = '[data-plugin], [class*="dock"]';
 const META_ROW_SELECTORS = '[class*="heroWorkspaceRow"], .composer-meta-row, [data-dsh-prism-composer-meta]';
 
 function isNodeVisibleForDock(el, win) {

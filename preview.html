@@ -406,6 +406,65 @@
       color: var(--dsh-prism-accent, #2563EB);
     }
 
+    .dsh-viewArea {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dsh-viewArea[data-tab-mode="trajectory"] [data-conversation-content] {
+      flex: 0 0 auto;
+      padding-bottom: 12px;
+    }
+
+    .dsh-viewArea[data-tab-mode="trajectory"] .hero-block,
+    .dsh-viewArea[data-tab-mode="trajectory"] .composer-meta-row {
+      display: none;
+    }
+
+    .dsh-trajectory-panel {
+      flex: 1;
+      min-height: 0;
+      padding: 20px 36px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .dsh-trajectory-panel[hidden] {
+      display: none;
+    }
+
+    .dsh-timeline-list {
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dsh-timeline-item {
+      border-radius: 12px;
+      border: 1px solid var(--dsh-prism-border, var(--shell-border));
+      background: var(--dsh-prism-surface, var(--shell-surface));
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .dsh-timeline-item-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--dsh-prism-ink, var(--shell-ink));
+    }
+
+    .dsh-timeline-item-meta {
+      font-size: 11.5px;
+      color: var(--dsh-prism-ink-muted, var(--shell-muted));
+    }
+
     .dsh-plugin-panel {
       flex: 1;
       min-height: 0;
@@ -1143,14 +1202,29 @@
       <div class="dsh-workspace-col">
         <div class="dsh-conv-tabs" data-conversation-tabs="true" role="tablist" aria-label="会话视图标签">
           <button type="button" class="dsh-conv-tab" id="tab-chat" role="tab" aria-selected="true">对话</button>
+          <button type="button" class="dsh-conv-tab" id="tab-trajectory" role="tab" aria-selected="false">轨迹</button>
           <button type="button" class="dsh-conv-tab" id="tab-context" role="tab" aria-selected="false">上下文 (插件)</button>
         </div>
 
+        <div class="dsh-viewArea" id="workspace-view-area" data-tab-mode="chat">
         <div class="dsh-plugin-panel" id="plugin-context-panel" data-plugin-panel="billion-context" hidden>
           <div class="dsh-plugin-card">
             <h2>上下文检查器 · Billion Context 插件面板</h2>
             <p>切换到插件标签页时，地平线极光（Horizon Aurora）与涟漪矩阵（Ripple Matrix）应自动隐藏并进入 0fps 休眠，不会遮挡插件界面。</p>
             <p>切回「对话」标签页后，所有光学画布应立即恢复显示。</p>
+          </div>
+        </div>
+
+        <div class="dsh-trajectory-panel" id="trajectory-panel" hidden>
+          <div class="dsh-timeline-list">
+            <div class="dsh-timeline-item">
+              <span class="dsh-timeline-item-title">Step 1 · 分析工作区与插件视图层叠</span>
+              <span class="dsh-timeline-item-meta">轨迹视图保持底部输入框可见，但地平线极光与涟漪矩阵会自动退让并进入 0fps 休眠</span>
+            </div>
+            <div class="dsh-timeline-item">
+              <span class="dsh-timeline-item-title">Step 2 · 通用 CSS 层叠隔离验证</span>
+              <span class="dsh-timeline-item-meta">[class*="viewArea"] 非对话视图固定位于 z-index: 2 不透明画布层，永不被背景画布遮挡</span>
+            </div>
           </div>
         </div>
 
@@ -1275,6 +1349,7 @@
               </div>
             </div>
           </div>
+        </div>
         </div>
         </div>
       </div>
@@ -1510,18 +1585,24 @@
         runtime.triggerRainbow();
       });
 
-      // Conversation tab bar simulation (对话 / 上下文 插件)
+      // Conversation tab bar simulation (对话 / 轨迹 / 上下文 插件)
       const tabChat = document.getElementById('tab-chat');
+      const tabTrajectory = document.getElementById('tab-trajectory');
       const tabContext = document.getElementById('tab-context');
+      const viewArea = document.getElementById('workspace-view-area');
+      const trajectoryPanel = document.getElementById('trajectory-panel');
       const pluginContextPanel = document.getElementById('plugin-context-panel');
       function switchConversationTab(mode) {
-        const isPlugin = mode === 'context';
-        tabChat.setAttribute('aria-selected', String(!isPlugin));
-        tabContext.setAttribute('aria-selected', String(isPlugin));
-        if (convRoot) convRoot.hidden = isPlugin;
-        if (pluginContextPanel) pluginContextPanel.hidden = !isPlugin;
+        tabChat.setAttribute('aria-selected', String(mode === 'chat'));
+        tabTrajectory.setAttribute('aria-selected', String(mode === 'trajectory'));
+        tabContext.setAttribute('aria-selected', String(mode === 'context'));
+        if (viewArea) viewArea.setAttribute('data-tab-mode', mode);
+        if (convRoot) convRoot.hidden = mode === 'context';
+        if (trajectoryPanel) trajectoryPanel.hidden = mode !== 'trajectory';
+        if (pluginContextPanel) pluginContextPanel.hidden = mode !== 'context';
       }
       tabChat.addEventListener('click', () => switchConversationTab('chat'));
+      tabTrajectory.addEventListener('click', () => switchConversationTab('trajectory'));
       tabContext.addEventListener('click', () => switchConversationTab('context'));
 
       // Toggleable dock pill ("● 领域规则内核已激活")

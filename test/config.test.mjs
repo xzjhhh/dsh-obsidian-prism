@@ -505,3 +505,65 @@ test('buildThemeCss and mountThemeStyles inject, update, toggle off, and cleanly
   // Double dispose is safe
   assert.doesNotThrow(() => handle.dispose());
 });
+
+test('buildThemeCss emits universal stacking-layer rules keeping foreground chrome and non-chat views above z-index:0 canvases', () => {
+  const { doc, win } = createFakeDom({ bodyBg: 'rgb(14, 14, 17)' });
+  const store = createConfigStore({ storage: null, doc, win });
+  const css = buildThemeCss(store.getActivePalette(), store.getAccentTokens(), store.get());
+
+  // Root hero shell must not trap foreground content in an isolated stacking context
+  assert.match(
+    css,
+    /\[class\*="root"\]\[data-phase="hero"\]\s*\{[^}]*isolation:\s*auto\s*!important;/,
+    'root hero phase must reset isolation: auto !important',
+  );
+
+  // Sidebar elevated to z-index: 2
+  assert.match(
+    css,
+    /\[class\*="SidebarCol"\]\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;/,
+    'sidebar must be elevated to position: relative; z-index: 2',
+  );
+
+  // Conversation header & tab bar elevated to z-index: 2
+  assert.match(
+    css,
+    /\[class\*="header"\],\s*:root\[data-dsh-prism-palette\]\s*\[data-conversation-tabs\]\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;/,
+    'header and [data-conversation-tabs] must be elevated to position: relative; z-index: 2',
+  );
+
+  // Chat content elevated to z-index: 2 with transparent background
+  assert.match(
+    css,
+    /\[data-conversation-content\],\s*:root\[data-dsh-prism-palette\]\s*\[data-conversation-region="chat"\]\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;[^}]*background:\s*transparent\s*!important;/,
+    '[data-conversation-content] and [data-conversation-region="chat"] must be z-index: 2 and transparent',
+  );
+
+  // All non-chat viewArea children and plugin panels elevated to z-index: 2 on opaque canvas
+  assert.match(
+    css,
+    /\[class\*="viewArea"\]\s*>\s*:not\(\[data-conversation-content\]\):not\(\[data-conversation-region="chat"\]\),\s*:root\[data-dsh-prism-palette\]\s*\[data-plugin-panel\]\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;[^}]*background-color:\s*var\(--dsh-prism-canvas\);/,
+    'non-chat viewArea views and [data-plugin-panel] must be elevated to z-index: 2 with opaque canvas bg',
+  );
+
+  // Composer seat & card elevated to z-index: 2
+  assert.match(
+    css,
+    /\[data-composer-seat\]\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;/,
+    '[data-composer-seat] must be elevated to position: relative; z-index: 2',
+  );
+  assert.match(
+    css,
+    /\[data-composer-card\][^\{]*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;/,
+    '[data-composer-card] must be elevated to position: relative; z-index: 2',
+  );
+
+  // centerCol / main backdrop block must NOT have z-index: 2 (keeps backdrop behind z-index: 0 canvases)
+  const centerColBgMatch = css.match(/:root\[data-dsh-prism-palette\]\s*main,\s*[\s\S]*?\.dsh-canvas\s*\{([^}]*)\}/);
+  assert.ok(centerColBgMatch, 'main / centerCol backdrop rule should exist');
+  assert.equal(
+    /z-index\s*:/.test(centerColBgMatch[1]),
+    false,
+    'main / centerCol backdrop rule must not set z-index',
+  );
+});

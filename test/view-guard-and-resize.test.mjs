@@ -419,6 +419,43 @@ test('isPluginOrNonChatView returns true when switching [data-conversation-tabs]
   assert.equal(isPluginOrNonChatView(env.doc, env.win), false);
 });
 
+test('isPluginOrNonChatView returns true on non-chat tab (轨迹) even when [data-composer-card] remains visible', () => {
+  const env = createTestEnv();
+
+  const tabs = env.makeEl('div', { 'data-conversation-tabs': 'true' });
+  tabs._setRect({ left: 260, top: 36, width: 1020, height: 36 });
+  const chatTab = env.makeEl('button', { role: 'tab', 'aria-selected': 'false' });
+  chatTab.textContent = '对话';
+  const trajTab = env.makeEl('button', { role: 'tab', 'aria-selected': 'true' });
+  trajTab.textContent = '轨迹';
+  const ctxTab = env.makeEl('button', { role: 'tab', 'aria-selected': 'false' });
+  ctxTab.textContent = '上下文';
+  tabs.appendChild(chatTab);
+  tabs.appendChild(trajTab);
+  tabs.appendChild(ctxTab);
+
+  // Composer stays mounted and visible while 轨迹 tab is active (mirrors real DSH)
+  const chatContent = env.makeEl('div', { 'data-conversation-content': 'true', 'data-conversation-region': 'chat' });
+  chatContent._setRect({ left: 260, top: 72, width: 1020, height: 728 });
+  const composer = env.makeEl('div', { 'data-composer-card': 'true' });
+  composer._setRect({ left: 360, top: 620, width: 680, height: 110 });
+  chatContent.appendChild(composer);
+
+  env.body.appendChild(tabs);
+  env.body.appendChild(chatContent);
+
+  assert.equal(
+    isPluginOrNonChatView(env.doc, env.win),
+    true,
+    'non-chat tab (轨迹) must unconditionally yield even when [data-composer-card] is still visible',
+  );
+
+  // Switching back to 对话 restores false
+  chatTab.setAttribute('aria-selected', 'true');
+  trajTab.setAttribute('aria-selected', 'false');
+  assert.equal(isPluginOrNonChatView(env.doc, env.win), false);
+});
+
 test('isPluginOrNonChatView returns true on non-chat DSH shell pages and full-panel plugin iframes without composer', () => {
   const env = createTestEnv();
   const centerCol = env.makeEl('div', { class: 'dsh_centerCol' });
