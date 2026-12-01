@@ -1538,7 +1538,7 @@ test('mountHorizonAurora masks out [data-composer-card] obstacle-avoidance zone 
   const aurora = mountHorizonAurora(store, { doc: env.doc, win: env.win, idleSleepMs: 1200 });
   const canvas = env.body.children.find((el) => el.getAttribute('data-dsh-prism-layer') === 'horizon-aurora');
   assert.ok(canvas, 'horizon-aurora canvas should be mounted');
-  assert.equal(canvas.style.zIndex, '0', 'horizon-aurora canvas must sit at z-index 0 behind UI');
+  assert.equal(canvas.style.zIndex, '10', 'horizon-aurora canvas must sit at z-index 10 above active-chat z-index 9 scroll mask');
 
   // Verify render2D cleared the composer card interior rectangle after drawing the gradient
   // sidebarWidth = 240, vh = 800, cssHeight = round(800 * 0.36) = 288, canvasTop = 800 - 288 = 512

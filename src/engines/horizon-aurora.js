@@ -432,7 +432,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
     const el = doc.createElement('canvas');
     el.setAttribute?.('data-dsh-prism-layer', 'horizon-aurora');
     el.style.pointerEvents = 'none';
-    el.style.zIndex = '0';
+    el.style.zIndex = '10';
     if (container) {
       el.style.position = 'absolute';
       el.style.left = '0';
