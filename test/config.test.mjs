@@ -568,8 +568,8 @@ test('buildThemeCss emits universal stacking-layer rules keeping foreground chro
   );
   assert.match(
     css,
-    /\[data-phase="active"\]\s*\[data-composer-seat\]::before,\s*:root\[data-dsh-prism-palette\]\s*\[data-content-phase="active"\]\s*\[data-composer-seat\]::before\s*\{[^}]*inset:\s*-36px 0 0 0;[^}]*z-index:\s*-1;[^}]*pointer-events:\s*none;[^}]*backdrop-filter:\s*blur\(10px\);[^}]*mask-image:\s*linear-gradient\(/,
-    'active-chat [data-composer-seat]::before must emit the linear-blur bottom veil',
+    /\[data-phase="active"\]\s*\[data-composer-seat\]::before,\s*:root\[data-dsh-prism-palette\]\s*\[data-content-phase="active"\]\s*\[data-composer-seat\]::before\s*\{[^}]*top:\s*-36px;[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*width:\s*min\(100%,\s*calc\(var\(--dsh-composer-card-max-width,\s*760px\)\s*\+\s*96px\)\);[^}]*z-index:\s*-1;[^}]*pointer-events:\s*none;[^}]*backdrop-filter:\s*blur\(11px\);[^}]*mask-image:\s*linear-gradient\([^;]+,\s*linear-gradient\(90deg,[^}]*mask-composite:\s*intersect;[^}]*-webkit-mask-composite:\s*source-in;/,
+    'active-chat [data-composer-seat]::before must use centered column width with 2D feathered mask-composite: intersect so side aurora shines through',
   );
 
   // Universal non-chat boundary hides composer seat, ambient layers, whales, and halo

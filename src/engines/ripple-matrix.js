@@ -1888,20 +1888,6 @@ export function mountRippleMatrix(configStore, opts = {}) {
           detectedHeroRect = rect;
         }
       }
-
-      const workspaceButtons = doc.querySelectorAll('button');
-      for (const btn of workspaceButtons) {
-        const rect = isElementVisibleInCanvas(btn);
-        if (!rect || isInsideSidebar(btn, rect)) continue;
-        if (rect.width > 160 || rect.height > 40) continue;
-        const inWorkspaceRow = Boolean(
-          btn.closest?.('[class*="heroWorkspaceRow"], .composer-meta-row, [data-dsh-prism-composer-meta]'),
-        );
-        const text = String(btn.textContent || '').trim();
-        if (inWorkspaceRow || text.includes('默认工作区') || text.includes('标准模式')) {
-          pushPaddedRect(rects, rect, -1);
-        }
-      }
     }
 
     return {
