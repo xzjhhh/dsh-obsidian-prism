@@ -1,6 +1,6 @@
 {
   "name": "dsh-obsidian-prism",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Obsidian Prism optical & WebGL2 physics visual engine for DeepSeek Harness (inspired by the Antigravity Obsidian Prism appearance plugin by @RMvdesi / 泷MvI-ng) — interactive ASCII wave matrix, live context vial, horizon aurora, Voronoi crystal slider, pixel companions, and cyberpunk datamosh hover glitch. · 黑曜棱镜：DeepSeek Harness 光学与 WebGL2 物理视觉引擎插件（灵感源自 @RMvdesi / B站 @泷MvI-ng 开发的 Google Antigravity 同款外观插件 Obsidian Prism）。",
   "type": "module",
   "license": "MIT",

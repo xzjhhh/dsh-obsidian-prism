@@ -33,7 +33,7 @@
 2. 输入本仓库地址：
    - `github:xzjhhh/dsh-obsidian-prism`
    - 或 `https://github.com/xzjhhh/dsh-obsidian-prism`
-   - 或选择本地打包产物 `dsh-obsidian-prism-1.0.0.tgz` 安装。
+   - 或选择本地打包产物 `dsh-obsidian-prism-1.1.0.tgz` 安装。
 
 ### 方式二：本地一键注入到 DeepSeek Harness 桌面端 Profile
 
@@ -59,7 +59,7 @@ npm run build
 # 运行完整单元测试套件 (Node.js 内置 test runner)
 npm test
 
-# 生成符合 DSH 规范的 npm 插件发布包 (dsh-obsidian-prism-1.0.0.tgz)
+# 生成符合 DSH 规范的 npm 插件发布包 (dsh-obsidian-prism-1.1.0.tgz)
 npm pack
 ```
 
@@ -104,7 +104,7 @@ npm test
 # Install directly into local DeepSeek Harness desktop profile (~/.dsh/profiles/desktop)
 npm run install:dsh
 
-# Package into a distributable DSH plugin tarball (dsh-obsidian-prism-1.0.0.tgz)
+# Package into a distributable DSH plugin tarball (dsh-obsidian-prism-1.1.0.tgz)
 npm pack
 ```
 

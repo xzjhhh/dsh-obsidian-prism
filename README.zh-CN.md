@@ -44,7 +44,7 @@ dsh-obsidian-prism/
 - `npm test`：运行全部单元测试。
 - `npm run install:dsh`：将构建好的插件安装到本地 `~/.dsh/profiles/desktop`。
 - `npm run uninstall:dsh`：从本地 `~/.dsh/profiles/desktop` 卸载并恢复原配置。
-- `npm pack`：打包生成标准的 `dsh-obsidian-prism-1.0.0.tgz` 插件包。
+- `npm pack`：打包生成标准的 `dsh-obsidian-prism-1.1.0.tgz` 插件包。
 
 ## 致谢与仓库链接
 
