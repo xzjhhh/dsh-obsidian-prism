@@ -622,6 +622,53 @@ test('buildHomeStageCss adapts to all 4 palettes and returns empty string when h
   assert.equal(buildHomeStageCss(store.getActivePalette(), store.getAccentTokens(), store.get()), '');
 });
 
+test('buildHomeStageCss scopes transparent [data-composer-seat] to home stage only and renders borderless mode bar with contour text-shadow', () => {
+  const store = createConfigStore({ storage: null });
+  store.set({ themeMode: 'light', lightPalette: 'crystal' });
+  const lightCss = buildHomeStageCss(store.getActivePalette(), store.getAccentTokens(), store.get());
+
+  // Must NOT unconditionally force [data-composer-seat] transparent across all phases
+  assert.equal(
+    /(?:^|\n)(?::root\[data-dsh-prism-palette\]\s*)?\[data-composer-seat\]\s*\{/.test(lightCss),
+    false,
+    'buildHomeStageCss must not unconditionally target [data-composer-seat] across all phases',
+  );
+  assert.match(
+    lightCss,
+    /\[data-composer-seat\]:has\(\[data-dsh-prism-home-stage="true"\]\),\s*\[data-composer-seat\]\[data-dsh-prism-home-stage="true"\]\s*\{[^}]*background:\s*transparent\s*!important;/,
+    'buildHomeStageCss must scope transparent [data-composer-seat] to home stage',
+  );
+
+  // Mode bar container is borderless & transparent
+  assert.match(
+    lightCss,
+    /\[data-dsh-prism-composer-meta="true"\],\s*\[class\*="heroWorkspaceRow"\],\s*\[class\*="workspaceRow"\]\s*\{[^}]*background:\s*transparent\s*!important;[^}]*border:\s*none\s*!important;[^}]*box-shadow:\s*none\s*!important;[^}]*backdrop-filter:\s*none\s*!important;/,
+    'mode bar row must be seamless transparent without borders or shadows',
+  );
+
+  // Rest-state mode bar buttons are transparent with soft contour text-shadow
+  assert.match(
+    lightCss,
+    /\[class\*="heroWorkspaceRow"\]\s*button[\s\S]*?\{[^}]*background:\s*transparent\s*!important;[^}]*border:\s*1px solid transparent\s*!important;[^}]*border-radius:\s*999px\s*!important;[^}]*text-shadow:\s*0 0 6px/,
+    'rest-state mode bar buttons must be borderless transparent with contour text-shadow',
+  );
+
+  // Hover/expanded state renders soft translucent feathered pill
+  assert.match(
+    lightCss,
+    /\[class\*="heroWorkspaceRow"\]\s*button:hover[\s\S]*?\{[^}]*background:\s*color-mix\(in srgb,\s*var\(--dsh-prism-composer-bg,\s*#FFFFFF\)\s*54%,\s*transparent\)\s*!important;[^}]*backdrop-filter:\s*blur\(8px\);/,
+    'hover/expanded mode bar buttons must render soft translucent pill',
+  );
+
+  store.set({ themeMode: 'dark', darkPalette: 'obsidian' });
+  const darkCss = buildHomeStageCss(store.getActivePalette(), store.getAccentTokens(), store.get());
+  assert.match(
+    darkCss,
+    /var\(--dsh-prism-composer-bg,\s*#151B2B\)\s*54%,\s*transparent/,
+    'dark mode hover pill should use dark fallback surface',
+  );
+});
+
 test('settings panel exposes whaleCompanions and homeStage toggles and updates config store', () => {
   const env = createFakeEnv();
   const container = env.doc.createElement('div');

@@ -1,4 +1,4 @@
-import { isPluginOrNonChatView } from '../core/view-guard.js';
+import { syncNonChatViewAttribute } from '../core/view-guard.js';
 
 const WAVE_STEP = 1 / 180;
 const MAX_DT = 0.05;
@@ -1228,7 +1228,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
   let elapsedSec = 0;
   let backend = 'none';
   let pausedByVisibility = Boolean(doc.hidden);
-  let hiddenByPluginView = isPluginOrNonChatView(doc, win);
+  let hiddenByPluginView = syncNonChatViewAttribute(doc, win);
 
   let canvasLeft = 0;
   let canvasTop = 0;
@@ -2140,7 +2140,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
     : null;
 
   function syncPluginViewVisibility() {
-    const next = isPluginOrNonChatView(doc, win);
+    const next = syncNonChatViewAttribute(doc, win);
     if (next === hiddenByPluginView) return next;
     hiddenByPluginView = next;
     if (hiddenByPluginView) {
@@ -2834,7 +2834,7 @@ export function mountRippleMatrix(configStore, opts = {}) {
 
   function update() {
     if (disposed) return;
-    hiddenByPluginView = isPluginOrNonChatView(doc, win);
+    hiddenByPluginView = syncNonChatViewAttribute(doc, win);
     if (!isEnabled() || hiddenByPluginView) {
       canvas.style.display = 'none';
       field.reset();

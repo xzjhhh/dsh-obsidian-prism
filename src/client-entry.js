@@ -1,4 +1,5 @@
 import { createConfigStore, PALETTES, ACCENTS, PRESETS } from './core/config.js';
+import { clearNonChatViewAttribute } from './core/view-guard.js';
 import { mountThemeStyles } from './theme/palettes.js';
 import { mountHomeStage } from './engines/home-stage.js';
 import { mountRippleMatrix } from './engines/ripple-matrix.js';
@@ -277,6 +278,7 @@ export function createPrismRuntime(opts = {}) {
     engines.rippleMatrix?.dispose?.();
     engines.themeStyles?.dispose?.();
     engines.homeStage?.dispose?.();
+    clearNonChatViewAttribute(doc);
 
     if (doc && typeof doc.querySelectorAll === 'function') {
       const leftovers = doc.querySelectorAll(

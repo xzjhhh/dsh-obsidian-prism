@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createConfigStore } from '../src/core/config.js';
-import { isPluginOrNonChatView } from '../src/core/view-guard.js';
+import {
+  NON_CHAT_VIEW_ATTR,
+  isPluginOrNonChatView,
+  syncNonChatViewAttribute,
+  clearNonChatViewAttribute,
+} from '../src/core/view-guard.js';
 import { mountHorizonAurora } from '../src/engines/horizon-aurora.js';
 import { mountRippleMatrix } from '../src/engines/ripple-matrix.js';
 import { createCompanionRig, mountWhaleCompanions } from '../src/engines/whale-companions.js';
@@ -730,6 +735,109 @@ test('mountWhaleCompanions perches rail on top of wide dock panels above compose
     `${576 - 120}px`,
     'wide dock (>= 58% composer width) must perch companion rail on top of dock.top',
   );
+
+  handle.dispose();
+});
+
+test('syncNonChatViewAttribute sets and removes data-dsh-prism-non-chat-view on documentElement and clearNonChatViewAttribute clears it', () => {
+  const env = createTestEnv();
+  assert.equal(NON_CHAT_VIEW_ATTR, 'data-dsh-prism-non-chat-view');
+
+  const tabs = env.makeEl('div', { 'data-conversation-tabs': 'true' });
+  tabs._setRect({ left: 260, top: 36, width: 1020, height: 36 });
+  const chatTab = env.makeEl('button', { role: 'tab', 'aria-selected': 'true' });
+  chatTab.textContent = '对话';
+  const trajTab = env.makeEl('button', { role: 'tab', 'aria-selected': 'false' });
+  trajTab.textContent = '轨迹';
+  tabs.appendChild(chatTab);
+  tabs.appendChild(trajTab);
+
+  const chatContent = env.makeEl('div', { 'data-conversation-content': 'true', 'data-conversation-region': 'chat' });
+  chatContent._setRect({ left: 260, top: 72, width: 1020, height: 728 });
+  const composer = env.makeEl('div', { 'data-composer-card': 'true' });
+  composer._setRect({ left: 360, top: 620, width: 680, height: 110 });
+  chatContent.appendChild(composer);
+  env.body.appendChild(tabs);
+  env.body.appendChild(chatContent);
+
+  assert.equal(syncNonChatViewAttribute(env.doc, env.win), false);
+  assert.equal(env.doc.documentElement.hasAttribute(NON_CHAT_VIEW_ATTR), false);
+
+  // Switch to 轨迹 -> sets attribute to "true"
+  chatTab.setAttribute('aria-selected', 'false');
+  trajTab.setAttribute('aria-selected', 'true');
+  assert.equal(syncNonChatViewAttribute(env.doc, env.win), true);
+  assert.equal(env.doc.documentElement.getAttribute(NON_CHAT_VIEW_ATTR), 'true');
+
+  // Switch back to 对话 -> removes attribute
+  chatTab.setAttribute('aria-selected', 'true');
+  trajTab.setAttribute('aria-selected', 'false');
+  assert.equal(syncNonChatViewAttribute(env.doc, env.win), false);
+  assert.equal(env.doc.documentElement.hasAttribute(NON_CHAT_VIEW_ATTR), false);
+
+  // Explicit clear removes attribute even if set
+  env.doc.documentElement.setAttribute(NON_CHAT_VIEW_ATTR, 'true');
+  clearNonChatViewAttribute(env.doc);
+  assert.equal(env.doc.documentElement.hasAttribute(NON_CHAT_VIEW_ATTR), false);
+});
+
+test('mountWhaleCompanions hides and sleeps on non-chat tab (轨迹) even when [data-composer-card] stays mounted, and restores on 对话', () => {
+  const env = createTestEnv();
+
+  const tabs = env.makeEl('div', { 'data-conversation-tabs': 'true' });
+  tabs._setRect({ left: 260, top: 36, width: 1020, height: 36 });
+  const chatTab = env.makeEl('button', { role: 'tab', 'aria-selected': 'true' });
+  chatTab.textContent = '对话';
+  const trajTab = env.makeEl('button', { role: 'tab', 'aria-selected': 'false' });
+  trajTab.textContent = '轨迹';
+  tabs.appendChild(chatTab);
+  tabs.appendChild(trajTab);
+
+  const chatContent = env.makeEl('div', { 'data-conversation-content': 'true', 'data-conversation-region': 'chat' });
+  chatContent._setRect({ left: 260, top: 72, width: 1020, height: 728 });
+  const seat = env.makeEl('div', { 'data-composer-seat': 'true' });
+  seat._setRect({ left: 320, top: 616, width: 640, height: 114 });
+  const card = env.makeEl('div', { 'data-composer-card': 'true' });
+  card._setRect({ left: 320, top: 616, width: 640, height: 114 });
+  seat.appendChild(card);
+  chatContent.appendChild(seat);
+
+  env.body.appendChild(tabs);
+  env.body.appendChild(chatContent);
+
+  const store = createConfigStore({ storage: null, doc: env.doc, win: env.win });
+  const handle = mountWhaleCompanions(store, { doc: env.doc, win: env.win });
+
+  const stage = env.body.children.find((el) => el.getAttribute('data-dsh-whale-companions') === 'stage');
+  assert.ok(stage, 'whale stage should mount');
+  assert.equal(stage.style.display, 'block');
+  assert.equal(handle.getStats().hiddenByPluginView, false);
+  assert.equal(handle.getStats().sleeping, false);
+
+  const mo = env.mutationObservers[0];
+  assert.ok(mo?.options?.attributeFilter?.includes('aria-selected'), 'whale mutationObserver must watch aria-selected');
+  assert.ok(mo?.options?.attributeFilter?.includes('hidden'), 'whale mutationObserver must watch hidden');
+
+  // Switch to 轨迹 while [data-composer-card] remains mounted in DOM
+  chatTab.setAttribute('aria-selected', 'false');
+  trajTab.setAttribute('aria-selected', 'true');
+  mo.trigger([{ target: trajTab }]);
+
+  assert.equal(handle.getStats().hiddenByPluginView, true);
+  assert.equal(handle.getStats().sleeping, true);
+  assert.equal(handle.getStats().active, false);
+  assert.equal(stage.style.display, 'none');
+  assert.equal(env.doc.documentElement.getAttribute(NON_CHAT_VIEW_ATTR), 'true');
+
+  // Switch back to 对话 -> restores stage and wakes
+  chatTab.setAttribute('aria-selected', 'true');
+  trajTab.setAttribute('aria-selected', 'false');
+  mo.trigger([{ target: chatTab }]);
+
+  assert.equal(handle.getStats().hiddenByPluginView, false);
+  assert.equal(handle.getStats().sleeping, false);
+  assert.equal(stage.style.display, 'block');
+  assert.equal(env.doc.documentElement.hasAttribute(NON_CHAT_VIEW_ATTR), false);
 
   handle.dispose();
 });

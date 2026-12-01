@@ -1,3 +1,5 @@
+export const NON_CHAT_VIEW_ATTR = 'data-dsh-prism-non-chat-view';
+
 const CHAT_SURFACE_SELECTOR =
   '[data-conversation-content], [data-conversation-region="chat"], [data-composer-card], [data-composer-box], .dsh-composer';
 const COMPOSER_SELECTOR = '[data-composer-card], [data-composer-box], .dsh-composer';
@@ -135,4 +137,30 @@ export function isPluginOrNonChatView(doc, win) {
   }
 
   return false;
+}
+
+/**
+ * Computes whether the current view is a non-chat / plugin view and keeps
+ * `data-dsh-prism-non-chat-view="true"` synchronized on `doc.documentElement`.
+ */
+export function syncNonChatViewAttribute(doc, win) {
+  const nonChat = isPluginOrNonChatView(doc, win);
+  const root = doc?.documentElement;
+  if (root) {
+    if (nonChat) {
+      if (root.getAttribute?.(NON_CHAT_VIEW_ATTR) !== 'true') {
+        root.setAttribute?.(NON_CHAT_VIEW_ATTR, 'true');
+      }
+    } else if (root.hasAttribute?.(NON_CHAT_VIEW_ATTR)) {
+      root.removeAttribute?.(NON_CHAT_VIEW_ATTR);
+    }
+  }
+  return nonChat;
+}
+
+/**
+ * Removes `data-dsh-prism-non-chat-view` from `doc.documentElement` on teardown.
+ */
+export function clearNonChatViewAttribute(doc) {
+  doc?.documentElement?.removeAttribute?.(NON_CHAT_VIEW_ATTR);
 }

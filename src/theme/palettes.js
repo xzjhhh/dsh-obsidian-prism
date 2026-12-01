@@ -1,3 +1,5 @@
+import { NON_CHAT_VIEW_ATTR, clearNonChatViewAttribute } from '../core/view-guard.js';
+
 export const THEME_STYLE_ID = 'dsh-obsidian-prism-theme';
 
 const ROOT_ATTRS = Object.freeze({
@@ -131,12 +133,50 @@ export function buildThemeCss(palette, accentTokens, config = {}) {
     `  box-shadow: -1px 0 0 var(--dsh-prism-border);`,
     `}`,
     '',
-    `:root[${ROOT_ATTRS.palette}] [data-composer-seat] {`,
-    `  position: relative;`,
+    `/* Universal boundary: ONLY chat view shows composer seat, ambient layers, whales, and halo */`,
+    `:root[${ROOT_ATTRS.palette}][${NON_CHAT_VIEW_ATTR}="true"] [data-composer-seat],`,
+    `:root[${ROOT_ATTRS.palette}][${NON_CHAT_VIEW_ATTR}="true"] [data-dsh-prism-layer="horizon-aurora"],`,
+    `:root[${ROOT_ATTRS.palette}][${NON_CHAT_VIEW_ATTR}="true"] [data-dsh-prism-layer="ripple-matrix"],`,
+    `:root[${ROOT_ATTRS.palette}][${NON_CHAT_VIEW_ATTR}="true"] [data-dsh-whale-companions="stage"],`,
+    `:root[${ROOT_ATTRS.palette}][${NON_CHAT_VIEW_ATTR}="true"] [data-dsh-prism-composer-halo] {`,
+    `  display: none !important;`,
+    `}`,
+    '',
+    `/* Home / Hero / Blank phase: keep composer seat transparent above ambient canvases */`,
+    `:root[${ROOT_ATTRS.palette}] [data-phase="hero"] [data-composer-seat],`,
+    `:root[${ROOT_ATTRS.palette}] [data-content-phase="hero"] [data-composer-seat],`,
+    `:root[${ROOT_ATTRS.palette}] [data-phase="blank"] [data-composer-seat],`,
+    `:root[${ROOT_ATTRS.palette}] [data-composer-seat]:has([data-dsh-prism-home-stage="true"]) {`,
     `  z-index: 2;`,
     `  background: transparent !important;`,
     `  box-shadow: none !important;`,
     `  border-color: transparent !important;`,
+    `}`,
+    '',
+    `/* Active Chat: sticky composer seat + feathered ::before linear-blur bottom veil */`,
+    `:root[${ROOT_ATTRS.palette}] [data-phase="active"] [data-composer-seat],`,
+    `:root[${ROOT_ATTRS.palette}] [data-content-phase="active"] [data-composer-seat] {`,
+    `  position: sticky;`,
+    `  bottom: 0;`,
+    `  z-index: 9;`,
+    `  isolation: isolate;`,
+    `  background: transparent !important;`,
+    `  box-shadow: none !important;`,
+    `  border-color: transparent !important;`,
+    `}`,
+    '',
+    `:root[${ROOT_ATTRS.palette}] [data-phase="active"] [data-composer-seat]::before,`,
+    `:root[${ROOT_ATTRS.palette}] [data-content-phase="active"] [data-composer-seat]::before {`,
+    `  content: "";`,
+    `  position: absolute;`,
+    `  inset: -36px 0 0 0;`,
+    `  z-index: -1;`,
+    `  pointer-events: none;`,
+    `  background: linear-gradient(180deg, transparent 0px, color-mix(in srgb, var(--dsh-prism-canvas) 62%, transparent) 22px, color-mix(in srgb, var(--dsh-prism-canvas) 86%, transparent) 44px, color-mix(in srgb, var(--dsh-prism-canvas) 92%, transparent) 100%);`,
+    `  backdrop-filter: blur(10px);`,
+    `  -webkit-backdrop-filter: blur(10px);`,
+    `  mask-image: linear-gradient(180deg, transparent 0px, rgba(0, 0, 0, 0.48) 18px, #000 44px, #000 100%);`,
+    `  -webkit-mask-image: linear-gradient(180deg, transparent 0px, rgba(0, 0, 0, 0.48) 18px, #000 44px, #000 100%);`,
     `}`,
     '',
     `:root[${ROOT_ATTRS.palette}] [data-composer-card],`,
@@ -211,6 +251,7 @@ export function mountThemeStyles(configStore, opts = {}) {
       root.removeAttribute(ROOT_ATTRS.dark);
       root.removeAttribute(ROOT_ATTRS.accent);
     }
+    clearNonChatViewAttribute(doc);
   }
 
   function update() {

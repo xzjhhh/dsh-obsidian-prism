@@ -1,3 +1,5 @@
+import { syncNonChatViewAttribute } from '../core/view-guard.js';
+
 export const FIXED_DT = 1 / 60;
 export const MAX_DT = 0.05;
 export const MAX_SUBSTEPS = 4;
@@ -1621,6 +1623,7 @@ export function mountWhaleCompanions(configStore, opts = {}) {
           hasTarget: false,
           railWidth: rig.railWidth,
           backend: 'none',
+          hiddenByPluginView: false,
         };
       },
     };
@@ -1645,6 +1648,7 @@ export function mountWhaleCompanions(configStore, opts = {}) {
   let lastPaintMs = 0;
   let windowBlurred = false;
   let hiddenByVisibility = Boolean(doc.hidden);
+  let hiddenByPluginView = syncNonChatViewAttribute(doc, win);
 
   let targetEl = null;
   let stageLeft = 0;
@@ -1891,6 +1895,7 @@ export function mountWhaleCompanions(configStore, opts = {}) {
   function shouldSleep() {
     if (disposed) return true;
     if (!isEnabled()) return true;
+    if (hiddenByPluginView) return true;
     if (!hasTarget || stageWidth < 40) return true;
     if (hiddenByVisibility || windowBlurred) return true;
     return false;
@@ -1957,6 +1962,12 @@ export function mountWhaleCompanions(configStore, opts = {}) {
 
   function measureTarget() {
     if (disposed) return;
+    hiddenByPluginView = syncNonChatViewAttribute(doc, win);
+    if (hiddenByPluginView) {
+      stage.style.display = 'none';
+      stopLoop();
+      return;
+    }
     if (!targetEl || targetEl.isConnected === false || typeof targetEl.getBoundingClientRect !== 'function') {
       hasTarget = false;
       stage.style.display = 'none';
@@ -2008,11 +2019,11 @@ export function mountWhaleCompanions(configStore, opts = {}) {
     stage.style.left = `${Math.round(stageLeft)}px`;
     stage.style.top = `${Math.round(stageTop)}px`;
     stage.style.width = `${Math.round(stageWidth)}px`;
-    stage.style.display = isEnabled() ? 'block' : 'none';
+    stage.style.display = isEnabled() && !hiddenByPluginView ? 'block' : 'none';
 
     rig.setRailWidth(stageWidth);
     syncHitButtons();
-    if (isEnabled()) {
+    if (isEnabled() && !hiddenByPluginView) {
       renderFrame();
       ensureRunning();
     } else {
@@ -2262,13 +2273,26 @@ export function mountWhaleCompanions(configStore, opts = {}) {
     try {
       mutationObserver = new win.MutationObserver(() => {
         if (disposed) return;
-        if (!targetEl || targetEl.isConnected === false) {
+        const nextHidden = syncNonChatViewAttribute(doc, win);
+        if (nextHidden !== hiddenByPluginView) {
+          hiddenByPluginView = nextHidden;
+          if (hiddenByPluginView) {
+            stage.style.display = 'none';
+            stopLoop();
+          } else {
+            refreshTarget();
+          }
+          return;
+        }
+        if (!hiddenByPluginView && (!targetEl || targetEl.isConnected === false)) {
           scheduleRescan();
         }
       });
       mutationObserver.observe(doc.body || doc.documentElement, {
         childList: true,
         subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-selected', 'hidden'],
       });
     } catch {
       mutationObserver = null;
@@ -2298,9 +2322,10 @@ export function mountWhaleCompanions(configStore, opts = {}) {
   function update() {
     if (disposed) return;
     applyBubbleTheme();
+    hiddenByPluginView = syncNonChatViewAttribute(doc, win);
     const enabled = isEnabled();
-    stage.style.display = enabled && hasTarget ? 'block' : 'none';
-    if (!enabled) {
+    stage.style.display = enabled && !hiddenByPluginView && hasTarget ? 'block' : 'none';
+    if (!enabled || hiddenByPluginView) {
       stopLoop();
       return;
     }
@@ -2354,7 +2379,7 @@ export function mountWhaleCompanions(configStore, opts = {}) {
   function getStats() {
     const enabled = !disposed && isEnabled();
     return {
-      active: !disposed && enabled && hasTarget && !sleeping,
+      active: !disposed && enabled && !hiddenByPluginView && hasTarget && !sleeping,
       sleeping: disposed || sleeping,
       enabled,
       companionCount: rig.getCompanions().length,
@@ -2364,6 +2389,7 @@ export function mountWhaleCompanions(configStore, opts = {}) {
       hasTarget: !disposed && hasTarget,
       railWidth: rig.railWidth,
       backend,
+      hiddenByPluginView,
     };
   }
 

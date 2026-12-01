@@ -571,6 +571,55 @@
       width: 100%;
     }
 
+    [data-content-phase="active"] [data-composer-seat] {
+      padding-top: 8px;
+      padding-bottom: 16px;
+      align-items: center;
+    }
+
+    .dsh-demo-transcript {
+      width: 100%;
+      max-width: 720px;
+      margin: 24px auto 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .dsh-demo-transcript[hidden] {
+      display: none;
+    }
+
+    .dsh-demo-turn {
+      border-radius: 14px;
+      border: 1px solid var(--dsh-prism-border, var(--shell-border));
+      background: color-mix(in srgb, var(--dsh-prism-surface, var(--shell-surface)) 86%, transparent);
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dsh-demo-turn[data-message-role="user"] {
+      align-self: flex-end;
+      max-width: 82%;
+      background: color-mix(in srgb, var(--dsh-prism-accent, #2563EB) 12%, var(--dsh-prism-surface, var(--shell-surface)));
+    }
+
+    .dsh-demo-turn-role {
+      font-size: 11px;
+      font-weight: 650;
+      color: var(--dsh-prism-accent, #2563EB);
+      letter-spacing: 0.02em;
+    }
+
+    .dsh-demo-turn p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--dsh-prism-ink, var(--shell-ink));
+    }
+
     .workspace-inner {
       position: relative;
       z-index: 4;
@@ -1218,12 +1267,12 @@
         <div class="dsh-trajectory-panel" id="trajectory-panel" hidden>
           <div class="dsh-timeline-list">
             <div class="dsh-timeline-item">
-              <span class="dsh-timeline-item-title">Step 1 · 分析工作区与插件视图层叠</span>
-              <span class="dsh-timeline-item-meta">轨迹视图保持底部输入框可见，但地平线极光与涟漪矩阵会自动退让并进入 0fps 休眠</span>
+              <span class="dsh-timeline-item-title">Step 1 · 通用非对话视图隔离边界</span>
+              <span class="dsh-timeline-item-meta">切换到轨迹/上下文等任意非对话标签时，输入框、鲸鱼娘、地平线极光与涟漪矩阵全部自动隐藏并进入 0fps 休眠</span>
             </div>
             <div class="dsh-timeline-item">
-              <span class="dsh-timeline-item-title">Step 2 · 通用 CSS 层叠隔离验证</span>
-              <span class="dsh-timeline-item-meta">[class*="viewArea"] 非对话视图固定位于 z-index: 2 不透明画布层，永不被背景画布遮挡</span>
+              <span class="dsh-timeline-item-title">Step 2 · 切回对话视图自动恢复</span>
+              <span class="dsh-timeline-item-meta">切回「对话」标签页后，输入框、像素鲸鱼娘、极光与涟漪层立即无延迟恢复显示</span>
             </div>
           </div>
         </div>
@@ -1238,6 +1287,36 @@
           data-chat-canvas
         >
         <div class="an3WzG_scrollBody" data-conversation-scroll="">
+          <div class="dsh-demo-transcript" id="demo-transcript" hidden>
+            <article class="dsh-demo-turn chat-message" data-message-id="m1" data-message-role="user">
+              <span class="dsh-demo-turn-role">你</span>
+              <p>请帮我验证活跃对话模式下，滚动正文经过底部粘性输入框时的线性模糊遮罩效果。</p>
+            </article>
+            <article class="dsh-demo-turn chat-message" data-message-id="m2" data-message-role="assistant">
+              <span class="dsh-demo-turn-role">DeepSeek Harness</span>
+              <p>已为活跃对话阶段的 [data-composer-seat] 保留原生 position: sticky; bottom: 0; z-index: 9; isolation: isolate;，并通过 ::before 伪元素施加 36px 向上羽化的线性模糊薄雾（backdrop-filter: blur(10px) + mask-image 线性渐隐）。</p>
+            </article>
+            <article class="dsh-demo-turn chat-message" data-message-id="m3" data-message-role="user">
+              <span class="dsh-demo-turn-role">你</span>
+              <p>为什么要用 ::before 而不是直接在 [data-composer-seat] 上写 backdrop-filter？</p>
+            </article>
+            <article class="dsh-demo-turn chat-message" data-message-id="m4" data-message-role="assistant">
+              <span class="dsh-demo-turn-role">DeepSeek Harness</span>
+              <p>直接在容器上使用 backdrop-filter 会创建新的包含块（containing block），可能干扰内部弹出菜单（如模型选择器与推理强度面板）的定位；将其放在 z-index: -1 且 pointer-events: none 的 ::before 伪元素中，既能柔和溶解滚动文本，又完全不影响弹窗与底部地平线极光的透出。</p>
+            </article>
+            <article class="dsh-demo-turn chat-message" data-message-id="m5" data-message-role="user">
+              <span class="dsh-demo-turn-role">你</span>
+              <p>切换到「轨迹」或「上下文 (插件)」标签页时，边界隔离如何生效？</p>
+            </article>
+            <article class="dsh-demo-turn chat-message" data-message-id="m6" data-message-role="assistant">
+              <span class="dsh-demo-turn-role">DeepSeek Harness</span>
+              <p>view-guard 会实时在 html 根节点同步 data-dsh-prism-non-chat-view="true"，通过通用 CSS 边界规则统一隐藏输入框、鲸鱼娘、极光层、涟漪层与柔光晕，同时各引擎进入 0fps 休眠；切回「对话」后立即恢复。</p>
+            </article>
+            <article class="dsh-demo-turn chat-message" data-message-id="m7" data-message-role="assistant">
+              <span class="dsh-demo-turn-role">DeepSeek Harness</span>
+              <p>继续向下滚动这条演示消息，可以看到文字在触及像素鲸鱼娘与输入框顶缘之前就被柔和地线性模糊淡出，不再产生任何重叠穿模。</p>
+            </article>
+          </div>
           <div class="an3WzG_composerSeat" data-composer-seat="" data-conversation-region="composer">
             <div class="an3WzG_composerStack an3WzG_composerHero composerStack composerHero workspace-inner">
               <div class="WOwLGG_root hero-block">
@@ -1362,6 +1441,7 @@
     <button type="button" class="tb-btn" id="tb-stream" data-active="false">模拟流式生成</button>
     <button type="button" class="tb-btn" id="tb-theme">切换深/浅宿主</button>
     <button type="button" class="tb-btn" id="tb-model" data-active="false">打开模型菜单</button>
+    <button type="button" class="tb-btn" id="tb-active-chat" data-active="false">演示长对话</button>
     <button type="button" class="tb-btn" id="tb-dock-pill" data-active="false">领域内核胶囊</button>
     <button type="button" class="tb-btn" id="tb-rainbow" title="触发鲸鱼娘极光叠叠乐彩虹彩蛋">🌈 鲸鱼娘彩虹</button>
     <span class="tb-hud" id="tb-hud">待机 · 0fps</span>
@@ -1604,6 +1684,25 @@
       tabChat.addEventListener('click', () => switchConversationTab('chat'));
       tabTrajectory.addEventListener('click', () => switchConversationTab('trajectory'));
       tabContext.addEventListener('click', () => switchConversationTab('context'));
+
+      // Toggleable active-chat demo transcript (verifies sticky [data-composer-seat]::before linear-blur bottom mask)
+      const tbActiveChat = document.getElementById('tb-active-chat');
+      const demoTranscript = document.getElementById('demo-transcript');
+      const heroBlockEl = document.querySelector('.hero-block');
+      function setActiveChatDemo(active) {
+        const isActive = Boolean(active);
+        if (demoTranscript) demoTranscript.hidden = !isActive;
+        if (heroBlockEl) heroBlockEl.hidden = isActive;
+        if (convRoot) convRoot.setAttribute('data-content-phase', isActive ? 'active' : 'hero');
+        if (tbActiveChat) tbActiveChat.setAttribute('data-active', String(isActive));
+        runtime.engines?.homeStage?.refreshLayout?.();
+        runtime.engines?.whaleCompanions?.refreshTarget?.();
+      }
+      if (tbActiveChat) {
+        tbActiveChat.addEventListener('click', () => {
+          setActiveChatDemo(demoTranscript ? demoTranscript.hidden : false);
+        });
+      }
 
       // Toggleable dock pill ("● 领域规则内核已激活")
       const tbDockPill = document.getElementById('tb-dock-pill');

@@ -1,4 +1,4 @@
-import { isPluginOrNonChatView } from '../core/view-guard.js';
+import { syncNonChatViewAttribute } from '../core/view-guard.js';
 
 const SIDEBAR_SELECTOR =
   'aside, nav, [data-sidebar], .dsh-sidebar, [class*="sidebarCol"], [class*="SidebarCol"], [data-sidebar-drawer]';
@@ -409,7 +409,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
   let rafId = 0;
   let backend = 'none';
   let pausedByVisibility = Boolean(doc.hidden);
-  let hiddenByPluginView = isPluginOrNonChatView(doc, win);
+  let hiddenByPluginView = syncNonChatViewAttribute(doc, win);
 
   let manualActive = false;
   let domActive = detectDomStreaming(doc);
@@ -806,7 +806,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
   }
 
   function syncPluginViewVisibility() {
-    const next = isPluginOrNonChatView(doc, win);
+    const next = syncNonChatViewAttribute(doc, win);
     if (next === hiddenByPluginView) return next;
     hiddenByPluginView = next;
     if (hiddenByPluginView) {
@@ -937,7 +937,7 @@ export function mountHorizonAurora(configStore, opts = {}) {
 
   function update() {
     if (disposed) return;
-    hiddenByPluginView = isPluginOrNonChatView(doc, win);
+    hiddenByPluginView = syncNonChatViewAttribute(doc, win);
     if (!isEnabled() || hiddenByPluginView) {
       canvas.style.display = 'none';
       enterSleep();

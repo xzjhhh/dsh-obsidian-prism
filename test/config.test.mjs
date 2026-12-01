@@ -546,12 +546,39 @@ test('buildThemeCss emits universal stacking-layer rules keeping foreground chro
     'non-chat viewArea views and [data-plugin-panel] must be elevated to z-index: 2 with opaque canvas bg',
   );
 
-  // Composer seat & card elevated to z-index: 2
+  // Composer seat must NOT force position: relative (preserves native sticky in active chat)
+  assert.equal(
+    /\[data-composer-seat\]\s*\{[^}]*position:\s*relative;/.test(css),
+    false,
+    '[data-composer-seat] must not force position: relative',
+  );
+
+  // Home/hero/blank phase keeps [data-composer-seat] transparent at z-index: 2
   assert.match(
     css,
-    /\[data-composer-seat\]\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;/,
-    '[data-composer-seat] must be elevated to position: relative; z-index: 2',
+    /\[data-phase="hero"\]\s*\[data-composer-seat\][\s\S]*?\[data-composer-seat\]:has\(\[data-dsh-prism-home-stage="true"\]\)\s*\{[^}]*z-index:\s*2;[^}]*background:\s*transparent\s*!important;/,
+    'home/hero/blank [data-composer-seat] must stay transparent at z-index: 2',
   );
+
+  // Active chat [data-composer-seat] uses sticky positioning + ::before linear-blur bottom veil
+  assert.match(
+    css,
+    /\[data-phase="active"\]\s*\[data-composer-seat\],\s*:root\[data-dsh-prism-palette\]\s*\[data-content-phase="active"\]\s*\[data-composer-seat\]\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;[^}]*z-index:\s*9;[^}]*isolation:\s*isolate;[^}]*background:\s*transparent\s*!important;/,
+    'active-chat [data-composer-seat] must use sticky bottom: 0; z-index: 9; isolation: isolate',
+  );
+  assert.match(
+    css,
+    /\[data-phase="active"\]\s*\[data-composer-seat\]::before,\s*:root\[data-dsh-prism-palette\]\s*\[data-content-phase="active"\]\s*\[data-composer-seat\]::before\s*\{[^}]*inset:\s*-36px 0 0 0;[^}]*z-index:\s*-1;[^}]*pointer-events:\s*none;[^}]*backdrop-filter:\s*blur\(10px\);[^}]*mask-image:\s*linear-gradient\(/,
+    'active-chat [data-composer-seat]::before must emit the linear-blur bottom veil',
+  );
+
+  // Universal non-chat boundary hides composer seat, ambient layers, whales, and halo
+  assert.match(
+    css,
+    /:root\[data-dsh-prism-palette\]\[data-dsh-prism-non-chat-view="true"\]\s*\[data-composer-seat\][\s\S]*?\[data-dsh-prism-composer-halo\]\s*\{[^}]*display:\s*none\s*!important;/,
+    'universal non-chat boundary rule must hide composer seat, ambient layers, whales, and halo',
+  );
+
   assert.match(
     css,
     /\[data-composer-card\][^\{]*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;/,
