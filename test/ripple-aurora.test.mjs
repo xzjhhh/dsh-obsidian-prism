@@ -1553,3 +1553,50 @@ test('mountHorizonAurora masks out [data-composer-card] obstacle-avoidance zone 
 
   aurora.dispose();
 });
+
+
+test('mountRippleMatrix ignores switches inside hidden overlays when deciding whether a page is dense', () => {
+  const env = createMockDom({ withTargets: true, mockTimers: true });
+  const baseGetComputedStyle = env.win.getComputedStyle;
+  env.win.getComputedStyle = (el) => {
+    const cs = baseGetComputedStyle();
+    if (el && el._prismOpacity !== undefined) return { ...cs, opacity: String(el._prismOpacity) };
+    return cs;
+  };
+
+  // Closed menus stay in the DOM with opacity: 0; their switches keep a
+  // non-zero rect and their own computed opacity is still 1.
+  const opacityMenu = env.doc.createElement('div');
+  opacityMenu._rect = { left: 880, top: 480, width: 320, height: 380, right: 1200, bottom: 860 };
+  opacityMenu._prismOpacity = 0;
+  for (let i = 0; i < 4; i += 1) {
+    const sw = env.doc.createElement('input');
+    sw.type = 'checkbox';
+    sw._rect = { left: 900, top: 500 + i * 40, width: 16, height: 16, right: 916, bottom: 516 + i * 40 };
+    opacityMenu.appendChild(sw);
+  }
+  env.body.appendChild(opacityMenu);
+
+  // The same hidden state reported by the browser's ancestor-aware checkVisibility().
+  const nativeHiddenMenu = env.doc.createElement('div');
+  nativeHiddenMenu._rect = { left: 880, top: 480, width: 320, height: 380, right: 1200, bottom: 860 };
+  for (let i = 0; i < 4; i += 1) {
+    const sw = env.doc.createElement('input');
+    sw.type = 'checkbox';
+    sw._rect = { left: 900, top: 500 + i * 40, width: 16, height: 16, right: 916, bottom: 516 + i * 40 };
+    sw.checkVisibility = () => false;
+    nativeHiddenMenu.appendChild(sw);
+  }
+  env.body.appendChild(nativeHiddenMenu);
+
+  const store = createConfigStore({ storage: null, doc: env.doc, win: env.win });
+  const ripple = mountRippleMatrix(store, { doc: env.doc, win: env.win, idleSleepMs: 1200 });
+
+  assert.equal(
+    env.getIntervals().length,
+    1,
+    'switches inside hidden overlays must not mark the hero page as dense',
+  );
+  ripple.dispose();
+  assert.equal(env.getListenerCount(), 0);
+});
