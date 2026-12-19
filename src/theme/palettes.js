@@ -73,7 +73,6 @@ export function buildThemeCss(palette, accentTokens, config = {}) {
     `  color: var(--dsh-prism-ink);`,
     `}`,
     '',
-    `:root[${ROOT_ATTRS.palette}] aside,`,
     `:root[${ROOT_ATTRS.palette}] [data-sidebar],`,
     `:root[${ROOT_ATTRS.palette}] .dsh-sidebar,`,
     `:root[${ROOT_ATTRS.palette}] [class*="sidebarCol"],`,

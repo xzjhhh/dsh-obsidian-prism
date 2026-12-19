@@ -599,3 +599,19 @@ test('buildThemeCss emits universal stacking-layer rules keeping foreground chro
     'main / centerCol backdrop rule must not set z-index',
   );
 });
+
+test('buildThemeCss does not target generic aside elements (keeps DSH session panel absolute docking)', () => {
+  const { doc, win } = createFakeDom({ bodyBg: 'rgb(14, 14, 17)' });
+  const store = createConfigStore({ storage: null, doc, win });
+  const css = buildThemeCss(store.getActivePalette(), store.getAccentTokens(), store.get());
+
+  // DSH 0.3.x renders the docked session panel as <aside data-session-panel>
+  // with .panel { position: absolute; top: 12px; right: 8px }. A bare `aside`
+  // selector outranks `.panel` and drops the panel into normal flow at the
+  // chat's top-left edge; sidebar theme rules must not match generic <aside>.
+  assert.equal(
+    /(^|[,\s])aside(\s*[,{])/.test(css),
+    false,
+    'sidebar theme rule must not match generic <aside> elements',
+  );
+});
